@@ -55,7 +55,12 @@ class SoundEngine {
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 0.55;
     this.musicBus.connect(this.master);
-    // Small room echo built from decaying noise
+    // Small room echo built from decaying noise. Left out in the TV app: it keeps a slow TV processor busy.
+    this.verbIn = null;
+    if (typeof navigator !== "undefined" && /SanctumTV/.test(navigator.userAgent)) {
+      this.applyVolumes();
+      return;
+    }
     const len = Math.floor(ctx.sampleRate * 1.3);
     const ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -107,7 +112,7 @@ class SoundEngine {
 
   out(g, verb, bus) {
     g.connect(bus || this.sfxBus);
-    if (verb > 0) {
+    if (verb > 0 && this.verbIn) {
       const s = this.ctx.createGain();
       s.gain.value = verb;
       g.connect(s);

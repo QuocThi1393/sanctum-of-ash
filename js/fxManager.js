@@ -102,21 +102,132 @@ export const FX_LIB = {
   dissolveBurn: dissolveBurnFx,
 };
 
+// Looping ambient effects (torches, braziers, the campfire, portals) only depend on time. Each kind is drawn
+// once per animation frame into a small cache and copied after that, which costs far less on a slow TV
+// than drawing it pixel by pixel again every frame. The copy is pixel-for-pixel the same picture.
+const CACHE_FPS = 20;
+const CACHE_MARGIN = 24;
+
+function cacheable(mod) {
+  const m = mod.meta;
+  return !!(m && m.loop && m.size && m.origin && !mod.create && !mod.update);
+}
+
+// Keep only the box that holds pixels
+function cropFrame(fr) {
+  let x0 = fr.w, y0 = fr.h, x1 = -1, y1 = -1;
+  for (let y = 0; y < fr.h; y++) {
+    for (let x = 0; x < fr.w; x++) {
+      const i = y * fr.w + x;
+      if (fr.color[i] || fr.light[i]) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return { w: 0 };
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const color = new Uint32Array(w * h), light = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    color.set(fr.color.subarray((y0 + y) * fr.w + x0, (y0 + y) * fr.w + x0 + w), y * w);
+    light.set(fr.light.subarray((y0 + y) * fr.w + x0, (y0 + y) * fr.w + x0 + w), y * w);
+  }
+  return { x0, y0, w, h, color, light };
+}
+
+class LoopCache {
+  constructor(mod, opts) {
+    const m = mod.meta;
+    this.mod = mod;
+    this.D = m.duration || 1;
+    this.n = Math.max(1, Math.round(this.D * CACHE_FPS));
+    this.w = m.size[0] + CACHE_MARGIN * 2;
+    this.h = m.size[1] + CACHE_MARGIN * 2;
+    this.cx = m.origin[0] + CACHE_MARGIN;
+    this.cy = m.origin[1] + CACHE_MARGIN;
+    this.opts = { ...opts, x: this.cx, y: this.cy };
+    this.frames = { back: [], front: [] };
+    this.warmAt = 0;
+  }
+
+  // Draw one not-yet-cached frame (called once per game frame, so the cache fills without a hitch)
+  warm() {
+    if (this.warmAt >= this.n * 2) return;
+    const layer = this.warmAt < this.n ? "front" : "back";
+    this.get(layer, this.warmAt % this.n);
+    this.warmAt++;
+  }
+
+  get(layer, i) {
+    let f = this.frames[layer][i];
+    if (!f) {
+      const fr = createFrame(this.w, this.h, 0, 0);
+      const inst = createFx(this.mod, this.opts);
+      inst.update((i + 0.5) / CACHE_FPS);
+      inst.draw(fr, layer);
+      f = this.frames[layer][i] = cropFrame(fr);
+    }
+    return f;
+  }
+
+  // Copy the frame for time t onto `dst` with the effect's origin at world (x, y)
+  draw(dst, layer, t, x, y) {
+    const i = Math.floor((((t % this.D) + this.D) % this.D) * CACHE_FPS) % this.n;
+    const f = this.get(layer, i);
+    if (!f.w) return;
+    const W = dst.w, H = dst.h, C = dst.color, L = dst.light;
+    const bx = Math.round(x) - this.cx + f.x0 - (dst.ox | 0), by = Math.round(y) - this.cy + f.y0 - (dst.oy | 0);
+    const xs = Math.max(0, -bx), xe = Math.min(f.w, W - bx);
+    const ys = Math.max(0, -by), ye = Math.min(f.h, H - by);
+    for (let yy = ys; yy < ye; yy++) {
+      let si = yy * f.w + xs, di = (by + yy) * W + bx + xs;
+      for (let xx = xs; xx < xe; xx++, si++, di++) {
+        const c = f.color[si];
+        if (c) {
+          const a8 = c >>> 24;
+          if (a8 === 255) C[di] = c;
+          else {
+            // translucent smoke: the same blend the painter uses
+            const d = C[di], a = a8 / 255, da = (d >>> 24) / 255, oa = a + da * (1 - a), k = a / oa;
+            const r = ((c & 255) * k + (d & 255) * (1 - k)) & 255;
+            const g = (((c >>> 8) & 255) * k + ((d >>> 8) & 255) * (1 - k)) & 255;
+            const b = (((c >>> 16) & 255) * k + ((d >>> 16) & 255) * (1 - k)) & 255;
+            C[di] = (((oa * 255) & 255) << 24) | (b << 16) | (g << 8) | r;
+          }
+        }
+        const l = f.light[si];
+        if (l) {
+          const d = L[di];
+          const r = Math.min(255, (d & 255) + (l & 255));
+          const g = Math.min(255, ((d >>> 8) & 255) + ((l >>> 8) & 255));
+          const b = Math.min(255, ((d >>> 16) & 255) + ((l >>> 16) & 255));
+          L[di] = (255 << 24) | (b << 16) | (g << 8) | r;
+        }
+      }
+    }
+  }
+}
+
 export class FxManager {
   constructor(w, h) {
     this.w = w;
     this.h = h;
     this.frame = createFrame(w, h, 0, 0);
     this.imgData = new ImageData(w, h);
+    this.out32 = new Uint32Array(this.imgData.data.buffer); // one write per pixel instead of four
     this.bgSlice = new Uint32Array(w * h);
     this.ambient = [];   // looping world FX (campfire, torches, portal)
     this.dynamic = [];   // transient combat FX
     this.floaters = [];  // floating pixel text (damage, crit, level up)
     this.telegraphs = []; // ground warning circles for boss attacks
+    this.loopCaches = new Map(); // one LoopCache per ambient kind and palette
   }
 
   clearWorld() {
     this.ambient = [];
+    this.loopCaches.clear();
     this.dynamic = [];
     this.floaters = [];
     this.telegraphs = [];
@@ -124,7 +235,15 @@ export class FxManager {
 
   addAmbient(mod, opts) {
     const inst = createFx(mod, opts);
-    this.ambient.push({ inst, opts });
+    const entry = { inst, opts };
+    if (cacheable(mod)) {
+      const key = `${mod.meta.name}|${JSON.stringify(opts.palette || null)}|${opts.light ?? 1}`;
+      if (!this.loopCaches.has(key)) this.loopCaches.set(key, new LoopCache(mod, opts));
+      entry.cache = this.loopCaches.get(key);
+      // torches of one kind share a cache; a phase offset keeps them from flickering in step
+      entry.phase = ((opts.seed ?? 0) * 0.618 + (opts.x ?? 0) * 0.0137 + (opts.y ?? 0) * 0.0071) % mod.meta.duration;
+    }
+    this.ambient.push(entry);
     return inst;
   }
 
@@ -165,6 +284,8 @@ export class FxManager {
         a.inst.update(dt);
       }
     }
+
+    for (const c of this.loopCaches.values()) c.warm();
 
     for (let i = this.dynamic.length - 1; i >= 0; i--) {
       const item = this.dynamic[i];
@@ -231,7 +352,8 @@ export class FxManager {
     for (const a of this.ambient) {
       const { x, y } = a.opts;
       if (x >= ox - pad && x <= ox + this.w + pad && y >= oy - pad && y <= oy + this.h + pad) {
-        a.inst.draw(this.frame, layer);
+        if (a.cache) a.cache.draw(this.frame, layer, a.inst.t + a.phase, x, y);
+        else a.inst.draw(this.frame, layer);
       }
     }
     for (const item of this.dynamic) {
@@ -254,8 +376,35 @@ export class FxManager {
     }
   }
 
+  // Same result as pixelfx's composite() over the map, written as whole pixels, with a fast path for the
+  // many pixels that only show the map
   endFrame(ctx) {
-    composite(this.frame, this.imgData.data, this.bgSlice, 1.0);
+    const f = this.frame, n = f.w * f.h, C = f.color, L = f.light, bg = this.bgSlice, out = this.out32;
+    for (let i = 0; i < n; i++) {
+      const c = C[i], l = L[i] & 0xffffff, ca = c >>> 24;
+      let r, g, b;
+      if (ca === 0) {
+        if (!l) {
+          out[i] = bg[i] | 0xff000000;
+          continue;
+        }
+        const k = bg[i];
+        r = k & 255; g = (k >>> 8) & 255; b = (k >>> 16) & 255;
+      } else if (ca === 255) {
+        r = c & 255; g = (c >>> 8) & 255; b = (c >>> 16) & 255;
+      } else {
+        const k = bg[i], a = ca / 255;
+        r = ((c & 255) * a + (k & 255) * (1 - a) + 0.5) | 0;
+        g = (((c >>> 8) & 255) * a + ((k >>> 8) & 255) * (1 - a) + 0.5) | 0;
+        b = (((c >>> 16) & 255) * a + ((k >>> 16) & 255) * (1 - a) + 0.5) | 0;
+      }
+      if (l) {
+        r = Math.min(255, r + (l & 255));
+        g = Math.min(255, g + ((l >>> 8) & 255));
+        b = Math.min(255, b + ((l >>> 16) & 255));
+      }
+      out[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+    }
     ctx.putImageData(this.imgData, 0, 0);
   }
 }

@@ -1941,7 +1941,10 @@ export class Game {
     const x1 = this.camX + VIEW_W + TILE, y1 = this.camY + VIEW_H + TILE;
     for (const r of f.rooms) {
       if (r.seen) continue;
-      paint.rect(r.x * TILE - 2, (r.y - 1) * TILE, r.w * TILE + 4, (r.h + 1) * TILE + 2, black, 0.9);
+      // only the part of the room that is on screen (the painter would visit every pixel of the whole room)
+      const rx0 = Math.max(r.x * TILE - 2, x0), ry0 = Math.max((r.y - 1) * TILE, y0);
+      const rx1 = Math.min((r.x + r.w) * TILE + 2, x1), ry1 = Math.min((r.y + r.h) * TILE + 2, y1);
+      if (rx1 > rx0 && ry1 > ry0) paint.rect(rx0, ry0, rx1 - rx0, ry1 - ry0, black, 0.9);
     }
     for (const c of f.corridors) {
       if (f.rooms[c.a].seen && f.rooms[c.b].seen) continue;
