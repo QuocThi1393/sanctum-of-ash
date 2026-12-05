@@ -108,6 +108,10 @@ export const FX_LIB = {
 const CACHE_FPS = 20;
 const CACHE_MARGIN = 24;
 
+// Low graphics mode: wall torches and braziers are not drawn, small hit sparks are skipped, fewer effects at once
+const MINOR_LOOPS = new Set([torchFx, brazierFx]);
+const MINOR_HITS = new Set([hitSparkFx, critHitFx]);
+
 function cacheable(mod) {
   const m = mod.meta;
   return !!(m && m.loop && m.size && m.origin && !mod.create && !mod.update);
@@ -223,6 +227,7 @@ export class FxManager {
     this.floaters = [];  // floating pixel text (damage, crit, level up)
     this.telegraphs = []; // ground warning circles for boss attacks
     this.loopCaches = new Map(); // one LoopCache per ambient kind and palette
+    this.low = false;            // low graphics mode (set from Settings)
   }
 
   clearWorld() {
@@ -235,7 +240,7 @@ export class FxManager {
 
   addAmbient(mod, opts) {
     const inst = createFx(mod, opts);
-    const entry = { inst, opts };
+    const entry = { inst, opts, minor: MINOR_LOOPS.has(mod) };
     if (cacheable(mod)) {
       const key = `${mod.meta.name}|${JSON.stringify(opts.palette || null)}|${opts.light ?? 1}`;
       if (!this.loopCaches.has(key)) this.loopCaches.set(key, new LoopCache(mod, opts));
@@ -247,14 +252,16 @@ export class FxManager {
     return inst;
   }
 
-  spawn(mod, opts = {}, maxDuration = 2.0) {
+  spawn(mod, opts = {}, maxDuration = 2.0, keep = false) {
     if (!mod) return null;
-    // Cap dynamic pixelfx instances to maintain smooth 60fps
-    if (this.dynamic.length >= 16) {
-      this.dynamic.shift();
+    if (this.low && MINOR_HITS.has(mod)) return null;
+    // Cap dynamic pixelfx instances to maintain smooth 60fps; an effect that rides a projectile is kept
+    if (this.dynamic.length >= (this.low ? 6 : 16)) {
+      const old = this.dynamic.findIndex((d) => !d.keep);
+      this.dynamic.splice(old < 0 ? 0 : old, 1);
     }
     const inst = createFx(mod, { seed: ((Math.random() * 9999) | 0) + 1, ...opts });
-    this.dynamic.push({ inst, age: 0, maxDuration });
+    this.dynamic.push({ inst, age: 0, maxDuration, keep });
     return inst;
   }
 
@@ -279,13 +286,14 @@ export class FxManager {
     // Only update ambient effects near the viewport for speed
     const pad = 140;
     for (const a of this.ambient) {
+      if (this.low && a.minor) continue;
       const { x, y } = a.opts;
       if (x >= camX - pad && x <= camX + this.w + pad && y >= camY - pad && y <= camY + this.h + pad) {
         a.inst.update(dt);
       }
     }
 
-    for (const c of this.loopCaches.values()) c.warm();
+    for (const c of this.loopCaches.values()) if (!(this.low && MINOR_LOOPS.has(c.mod))) c.warm();
 
     for (let i = this.dynamic.length - 1; i >= 0; i--) {
       const item = this.dynamic[i];
@@ -350,6 +358,7 @@ export class FxManager {
     const pad = 160;
     const ox = this.frame.ox, oy = this.frame.oy;
     for (const a of this.ambient) {
+      if (this.low && a.minor) continue;
       const { x, y } = a.opts;
       if (x >= ox - pad && x <= ox + this.w + pad && y >= oy - pad && y <= oy + this.h + pad) {
         if (a.cache) a.cache.draw(this.frame, layer, a.inst.t + a.phase, x, y);

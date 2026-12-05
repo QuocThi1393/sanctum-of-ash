@@ -99,6 +99,8 @@ export class Game {
     this.lastHudPush = 0;
     this.lastTime = 0;
     this.running = false;
+    this.gfxLow = false; // low graphics mode: no fog, fewer glows, 30 fps, minimap 5 times a second
+    this.minimapAt = 0;
     this.difficulty = "normal"; // normal | hell
     this.meta = Game.loadMeta(); // { hellUnlocked }
     this.lastSave = 0;
@@ -342,7 +344,18 @@ export class Game {
     this.camY = Math.max(0, Math.min(this.floor.h - VIEW_H, targetY));
   }
 
+  // Low graphics mode (Settings): passed on to the effects manager
+  setGfx(low) {
+    this.gfxLow = !!low;
+    this.fx.low = this.gfxLow;
+  }
+
   loop(now) {
+    // Low graphics: run at most 30 frames a second (an even pace looks smoother on a slow TV than a jumpy 60)
+    if (this.gfxLow && now - this.lastTime < 29) {
+      if (this.running) requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
@@ -577,7 +590,7 @@ export class Game {
       } else if (slot === "q") {
         // Fireball
         sfx.fireCast();
-        const fxInst = this.fx.spawn(FX_LIB.fireball, { x: p.x, y: p.y - 8, angle: ang, flip: false }, 1.2);
+        const fxInst = this.fx.spawn(FX_LIB.fireball, { x: p.x, y: p.y - 8, angle: ang, flip: false }, 1.2, true);
         this.projectiles.push({
           from: "player", x: p.x, y: p.y - 8,
           vx: Math.cos(ang) * 155, vy: Math.sin(ang) * 155,
@@ -1692,7 +1705,7 @@ export class Game {
           // Rare & legendary: pulsing aura ring on the ground + sparkles drifting up
           const auraCol = hex(rar.color);
           const big = d.item.rarity === "legendary";
-          paint.glow(d.x, d.y - 1, big ? 16 : 12, auraCol, (0.55 + 0.25 * Math.sin(d.bob * 1.6)) * 0.5);
+          if (!this.gfxLow) paint.glow(d.x, d.y - 1, big ? 16 : 12, auraCol, (0.55 + 0.25 * Math.sin(d.bob * 1.6)) * 0.5);
           const rr = big ? 13 : 10;
           const spin = d.bob * 0.35;
           for (let a = 0; a < Math.PI * 2; a += big ? 0.3 : 0.4) {
@@ -1709,7 +1722,7 @@ export class Game {
           for (let h = 2; h < 34; h++) {
             const a = (1 - h / 34) * 0.55;
             paint.dot(d.x, d.y - h, beamCol, a);
-            if (fancy) {
+            if (fancy && !this.gfxLow) {
               paint.glow(d.x, d.y - h, 3, beamCol, a * 0.45);
             }
           }
@@ -1754,7 +1767,7 @@ export class Game {
           alpha: p.dashT > 0 ? 0.6 : 1,
           yOff: animIdx,
         });
-        if (p.shieldT > 0) {
+        if (p.shieldT > 0 && !this.gfxLow) {
           paint.glow(p.x, p.y - 14, 18, hex("#ffd94a"), 0.35);
         }
       } else {
@@ -1775,7 +1788,7 @@ export class Game {
           for (let a = 0; a < Math.PI * 2; a += 0.35) {
             paint.dot(e.x + Math.cos(a) * rad, e.y + Math.sin(a) * rad * 0.45, auraCol, 0.85);
           }
-          paint.glow(e.x, e.y - sprH * 0.45, e.boss ? 22 : 14, auraCol, 0.25);
+          if (!this.gfxLow) paint.glow(e.x, e.y - sprH * 0.45, e.boss ? 22 : 14, auraCol, 0.25);
         }
 
         // Flying monsters hover above their shadow
@@ -1829,7 +1842,12 @@ export class Game {
     this.fx.drawFloaters();
     this.fx.endFrame(this.ctx);
 
-    this.renderMinimap();
+    // Low graphics: the minimap is redrawn 5 times a second instead of every frame
+    const t = performance.now();
+    if (!this.gfxLow || t - this.minimapAt >= 200) {
+      this.minimapAt = t;
+      this.renderMinimap();
+    }
   }
 
   // Camp NPCs; the blacksmith strikes his anvil every 1.8 s
@@ -1935,7 +1953,7 @@ export class Game {
   // Unexplored rooms stay dark in the game view; paths leading to them are dimmed
   drawFog(paint) {
     const f = this.floor;
-    if (!f.corridors) return;
+    if (!f.corridors || this.gfxLow) return;
     const black = hex("#020104");
     const x0 = this.camX - TILE, y0 = this.camY - TILE;
     const x1 = this.camX + VIEW_W + TILE, y1 = this.camY + VIEW_H + TILE;

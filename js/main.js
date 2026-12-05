@@ -26,7 +26,7 @@ const PAD_SLOT = { basic: "RT", q: "X", e: "Y", r: "B", dash: "LT" };
 
 // ---------- TV and input mode (keyboard + mouse, or gamepad: on-screen key names follow the one in use) ----------
 const IS_TV = /SanctumTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has("tv");
-const uiPrefs = { big: "auto", labels: "auto" }; // big: auto | on | off · labels: auto | xbox | ps
+const uiPrefs = { big: "auto", labels: "auto", gfx: "auto" }; // big: auto | on | off · labels: auto | xbox | ps · gfx: auto | high | low
 try { Object.assign(uiPrefs, JSON.parse(localStorage.getItem("soa_ui")) || {}); } catch { /* storage unavailable */ }
 let padMode = false;
 let padFam = "xbox";
@@ -702,6 +702,12 @@ function applyBigUi() {
   document.body.classList.toggle("big-ui", on);
   return on;
 }
+// Graphics mode: TV starts on Low, a PC on High
+function applyGfx() {
+  const low = uiPrefs.gfx === "low" || (uiPrefs.gfx === "auto" && IS_TV);
+  game.setGfx(low);
+  return low;
+}
 function saveUiPrefs() {
   try { localStorage.setItem("soa_ui", JSON.stringify(uiPrefs)); } catch { /* storage unavailable */ }
 }
@@ -714,6 +720,8 @@ function renderSettings() {
   const big = applyBigUi() ? "on" : "off";
   for (const b of document.querySelectorAll("#set-big button")) b.classList.toggle("on", b.dataset.v === big);
   for (const b of document.querySelectorAll("#set-labels button")) b.classList.toggle("on", b.dataset.v === uiPrefs.labels);
+  const gfx = applyGfx() ? "low" : "high";
+  for (const b of document.querySelectorAll("#set-gfx button")) b.classList.toggle("on", b.dataset.v === gfx);
 }
 function toggleSettings() {
   const open = settingsModal.style.display === "block";
@@ -735,6 +743,13 @@ for (const b of document.querySelectorAll("#set-big button")) {
     renderSettings();
   });
 }
+for (const b of document.querySelectorAll("#set-gfx button")) {
+  b.addEventListener("click", () => {
+    uiPrefs.gfx = b.dataset.v;
+    saveUiPrefs();
+    renderSettings();
+  });
+}
 for (const b of document.querySelectorAll("#set-labels button")) {
   b.addEventListener("click", () => {
     uiPrefs.labels = b.dataset.v;
@@ -751,6 +766,7 @@ document.getElementById("btn-char-settings").addEventListener("click", () => {
 });
 document.getElementById("btn-close-settings").addEventListener("click", () => (settingsModal.style.display = "none"));
 applyBigUi();
+applyGfx();
 
 // ---------- Yes / no box (replaces the browser's confirm, so a gamepad can answer it) ----------
 const confirmModal = document.getElementById("confirm-modal");

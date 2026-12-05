@@ -800,6 +800,7 @@ html, body {
 }
 .seg button.on { border-color: #ffd452; color: #ffd452; background: #3a2c10; }
 .set-hint { font-size: 11px; color: var(--muted); margin: 10px 0 0; }
+.set-hint-row { margin: 0 0 8px; }
 .menu-settings { position: absolute; top: 14px; right: 14px; z-index: 3; padding: 6px 10px; font-size: 12px; }
 .modal-head > span { display: flex; gap: 6px; }
 
