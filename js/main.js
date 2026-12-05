@@ -1,0 +1,941 @@
+import { CLASSES } from "./classes.js";
+import { Game } from "./game.js";
+import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO_RIG } from "./sprites.js";
+import { formatItemStats, itemLabel, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
+import { sfx } from "./audio.js";
+import { music } from "./music.js";
+import { PadInput, PAD_LABELS } from "./gamepad.js";
+import { createFrame, clearFrame, createFx, composite } from "../pixelfx/core/fx.js";
+import { hex } from "../pixelfx/core/color.js";
+import * as campfireFx from "../pixelfx/fx/fire/campfire.js";
+
+const canvas = document.getElementById("game-canvas");
+const minimap = document.getElementById("minimap");
+const menuScreen = document.getElementById("menu-screen");
+const hud = document.getElementById("hud");
+const charModal = document.getElementById("char-modal");
+const smithModal = document.getElementById("smith-modal");
+const merchantModal = document.getElementById("merchant-modal");
+const dialogModal = document.getElementById("dialog-modal");
+const deathModal = document.getElementById("death-modal");
+const skillModal = document.getElementById("skill-modal");
+const diffModal = document.getElementById("diff-modal");
+const victoryModal = document.getElementById("victory-modal");
+const SLOT_KEYS = { basic: "Chuột trái", q: "Q", e: "E", r: "R", dash: "Shift" };
+const PAD_SLOT = { basic: "RT", q: "X", e: "Y", r: "B", dash: "LT" };
+
+// ---------- TV and input mode (keyboard + mouse, or gamepad: on-screen key names follow the one in use) ----------
+const IS_TV = /SanctumTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has("tv");
+const uiPrefs = { big: "auto", labels: "auto" }; // big: auto | on | off · labels: auto | xbox | ps
+try { Object.assign(uiPrefs, JSON.parse(localStorage.getItem("soa_ui")) || {}); } catch { /* storage unavailable */ }
+let padMode = false;
+let padFam = "xbox";
+const padL = () => PAD_LABELS[uiPrefs.labels === "auto" ? padFam : uiPrefs.labels];
+// Key name for the current input mode: keyboard name, or the gamepad button (A, LB, START …)
+const keyName = (kb, pad) => (padMode ? padL()[pad] || pad : kb);
+
+// Animated pixelfx campfire background on Title Menu!
+const menuBg = document.getElementById("menu-bg-canvas");
+menuBg.width = 240;
+menuBg.height = 135;
+const menuCtx = menuBg.getContext("2d");
+const menuFrame = createFrame(240, 135, 0, 0);
+const menuImg = new ImageData(240, 135);
+const menuFire = createFx(campfireFx, { x: 120, y: 112 });
+let menuAlive = true;
+let lastMenuT = performance.now();
+function tickMenu(now) {
+  if (!menuAlive) return;
+  const dt = Math.min(0.05, (now - lastMenuT) / 1000);
+  lastMenuT = now;
+  menuFire.update(dt);
+  clearFrame(menuFrame);
+  menuFire.draw(menuFrame);
+  composite(menuFrame, menuImg.data, hex("#0a0810"), 1.15);
+  menuCtx.putImageData(menuImg, 0, 0);
+  requestAnimationFrame(tickMenu);
+}
+requestAnimationFrame(tickMenu);
+
+function showToast(msg, color = "#f4d27a") {
+  const stack = document.getElementById("toast-stack");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.style.borderLeftColor = color;
+  el.style.color = color;
+  el.textContent = msg;
+  stack.appendChild(el);
+  setTimeout(() => el.remove(), 3800);
+}
+
+const game = new Game(canvas, minimap, {
+  toast: showToast,
+  setPrompt(text) {
+    const el = document.getElementById("prompt-banner");
+    if (text) {
+      el.textContent = padMode ? text.replace("[F]", `[${padL().A}]`) : text;
+      el.style.display = "block";
+    } else {
+      el.style.display = "none";
+    }
+  },
+  openNpc(id) {
+    charModal.style.display = "none";
+    skillModal.style.display = "none";
+    if (id === "smith") {
+      merchantModal.style.display = "none";
+      smithModal.style.display = "block";
+      renderSmith();
+    } else {
+      smithModal.style.display = "none";
+      merchantModal.style.display = "block";
+      renderMerchant();
+    }
+  },
+  showDialog: showBossDialog,
+  chooseDifficulty() {
+    diffModal.style.display = "block";
+  },
+  onVictory({ time, level, kills, difficulty }) {
+    const t = Math.floor(time);
+    const hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
+    const timeTxt = (hh ? `${hh}:${String(mm).padStart(2, "0")}` : `${mm}`) + `:${String(ss).padStart(2, "0")}`;
+    document.getElementById("victory-sub").textContent =
+      `Chúa Quỷ Meshifto đã bị tiêu diệt${difficulty === "hell" ? " ở độ khó Địa Ngục" : ""}.`;
+    document.getElementById("victory-stats").innerHTML =
+      `<div>Thời gian<b>${timeTxt}</b></div><div>Cấp độ<b>${level}</b></div><div>Quái đã diệt<b>${kills}</b></div>`;
+    skillModal.style.display = "none";
+    charModal.style.display = "none";
+    smithModal.style.display = "none";
+    merchantModal.style.display = "none";
+    diffModal.style.display = "none";
+    victoryModal.style.display = "block";
+  },
+  onDeath() {
+    document.getElementById("death-summary").textContent =
+      `${game.player.cls.name} Cấp ${game.player.level} · Đã tiêu diệt ${game.player.kills} quái vật.`;
+    deathModal.style.display = "block";
+  },
+  onHudUpdate({ player, stats, floor, boss, force }) {
+    document.getElementById("hud-floor").textContent = floor.name;
+    document.getElementById("hud-hero-sub").textContent =
+      `${player.cls.name} Lv.${player.level} · ${player.gold} Vàng · Giết: ${player.kills}`;
+
+    const hpPct = Math.max(0, Math.min(100, (player.hp / stats.maxHp) * 100));
+    const mpPct = Math.max(0, Math.min(100, (player.mp / stats.maxMp) * 100));
+    document.getElementById("hp-fill").style.height = `${hpPct}%`;
+    document.getElementById("mp-fill").style.height = `${mpPct}%`;
+    document.getElementById("hp-val").textContent = `${Math.ceil(player.hp)}/${stats.maxHp}`;
+    document.getElementById("mp-val").textContent = `${Math.floor(player.mp)}/${stats.maxMp}`;
+    document.getElementById("btn-hp-pot").textContent = `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`;
+    document.getElementById("btn-mp-pot").textContent = `[${keyName("2", "RB")}] Mana: ${player.mpPotions}`;
+
+    const expPct = Math.min(100, (player.exp / player.nextExp) * 100);
+    document.getElementById("exp-fill").style.width = `${expPct}%`;
+    document.getElementById("exp-text").textContent = `Lv.${player.level} · EXP ${player.exp}/${player.nextExp}`;
+
+    // Boss bar
+    const bossBar = document.getElementById("boss-bar");
+    if (boss) {
+      bossBar.style.display = "block";
+      document.getElementById("boss-name").textContent = boss.name;
+      document.getElementById("boss-fill").style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+    } else {
+      bossBar.style.display = "none";
+    }
+
+    // Skill bar cooldowns
+    const slotOrder = [
+      ["basic", keyName("LMB", "RT")],
+      ["q", keyName("Q", "X")],
+      ["e", keyName("E", "Y")],
+      ["r", keyName("R", "B")],
+      ["dash", keyName("Shift", "LT")],
+    ];
+    const row = document.getElementById("skill-row");
+    if (row.childElementCount === 0 || force) {
+      row.innerHTML = "";
+      for (const [key, hotkey] of slotOrder) {
+        const sk = player.cls.skills[key];
+        const lv = player.skillLv[key] || 0;
+        const div = document.createElement("div");
+        div.className = lv ? "skill-slot" : "skill-slot locked";
+        div.title = `${sk.name}: ${sk.desc}`;
+        div.dataset.slot = key;
+        div.innerHTML = `
+          <span class="skill-key">${hotkey}</span>
+          <span class="skill-label">${sk.name}</span>
+          ${sk.mp > 0 ? `<span class="skill-cost">${sk.mp}</span>` : ""}
+          ${lv ? "" : `<span class="skill-lock">Khóa</span>`}
+          <span class="pips">${pipsHtml(lv)}</span>
+          <div class="skill-cd" style="display:none;"></div>
+        `;
+        div.addEventListener("click", () => game.useSkill(key));
+        row.appendChild(div);
+      }
+    }
+    for (const el of row.children) {
+      const cd = player.cooldowns[el.dataset.slot] || 0;
+      const cdEl = el.querySelector(".skill-cd");
+      if (cd > 0.05) {
+        cdEl.style.display = "flex";
+        cdEl.textContent = cd.toFixed(1);
+      } else {
+        cdEl.style.display = "none";
+      }
+    }
+
+    const skBtn = document.getElementById("btn-skill");
+    skBtn.textContent = `[${keyName("K", "BACK")}] Kỹ Năng` + (player.skillPoints > 0 ? ` (${player.skillPoints})` : "");
+    skBtn.classList.toggle("has-points", player.skillPoints > 0);
+
+    if (charModal.style.display === "block" && force) renderCharModal();
+    if (skillModal.style.display === "block" && force) renderSkillModal();
+    if (smithModal.style.display === "block" && force) renderSmith();
+    if (merchantModal.style.display === "block" && force) renderMerchant();
+    document.getElementById("btn-hp-auto").textContent = `Tự uống: ${player.autoHp ? player.autoHp + "%" : "Tắt"}`;
+    document.getElementById("btn-mp-auto").textContent = `Tự uống: ${player.autoMp ? player.autoMp + "%" : "Tắt"}`;
+  },
+});
+
+function renderCharModal() {
+  const p = game.player;
+  const st = game.getDerivedStats();
+  document.getElementById("char-modal-title").textContent = `${p.cls.name} — Cấp ${p.level}`;
+  document.getElementById("stat-points").textContent = p.statPoints;
+  document.getElementById("inv-gold").textContent = p.gold;
+  document.getElementById("inv-dust").textContent = p.dust || 0;
+  document.getElementById("inv-count").textContent = p.inventory.length;
+
+  const statList = document.getElementById("stat-list");
+  statList.innerHTML = "";
+  const allocs = [
+    ["str", "STR (Sức mạnh)", st.str],
+    ["dex", "DEX (Nhanh nhẹn / Crit)", st.dex],
+    ["int", "INT (Phép thuật / Mana)", st.int],
+    ["vit", "VIT (Sinh lực / Giáp)", st.vit],
+  ];
+  for (const [k, label, val] of allocs) {
+    const row = document.createElement("div");
+    row.className = "stat-row";
+    row.innerHTML = `<span>${label}</span><span><b>${val}</b> ${p.statPoints > 0 ? `<button class="btn-small" data-add="${k}">+</button>` : ""}</span>`;
+    statList.appendChild(row);
+  }
+  statList.querySelectorAll("[data-add]").forEach((btn) => {
+    btn.addEventListener("click", () => game.allocateStat(btn.dataset.add));
+  });
+
+  const derived = [
+    ["Công (ATK)", st.atk],
+    ["Giáp (DEF)", st.def],
+    ["Chí mạng", `${st.crit}%`],
+    ["Tốc chạy", st.spd],
+  ];
+  for (const [label, val] of derived) {
+    const row = document.createElement("div");
+    row.className = "stat-row";
+    row.innerHTML = `<span style="color:#9a9080;">${label}</span><b>${val}</b>`;
+    statList.appendChild(row);
+  }
+
+  const eqList = document.getElementById("equipped-list");
+  eqList.innerHTML = "";
+  const slotNames = { weapon: "Vũ Khí", armor: "Giáp", relic: "Cổ Vật 1", relic2: "Cổ Vật 2" };
+  for (const [slot, label] of Object.entries(slotNames)) {
+    const it = p.equipped[slot];
+    const div = document.createElement("div");
+    div.className = "slot-box";
+    if (it) {
+      div.classList.add("has-icon");
+      div.innerHTML = `${it.icon ? `<img class="item-icon" src="assets/icons/${it.icon}.png" alt="" style="border-color:${it.color};">` : ""}<div><div style="color:${it.color}; font-weight:bold;">${label}: ${itemLabel(it)}</div><div class="item-stats">${formatItemStats(it.stats)}</div>${upLine(it)}</div>`;
+    } else {
+      div.innerHTML = `<span style="color:#706878;">${label}: (Trống)</span>`;
+    }
+    eqList.appendChild(div);
+  }
+
+  const invGrid = document.getElementById("inv-grid");
+  invGrid.innerHTML = "";
+  if (p.inventory.length === 0) {
+    invGrid.innerHTML = `<div style="color:#706878; font-size:12px;">Túi đồ trống. Đánh quái hoặc mở rương để kiếm trang bị!</div>`;
+  } else {
+    for (const it of p.inventory) {
+      const card = document.createElement("div");
+      card.className = "item-card";
+      card.innerHTML = `
+        ${it.icon ? `<img class="item-icon" src="assets/icons/${it.icon}.png" alt="" style="border-color:${it.color};">` : ""}
+        <div class="item-info">
+          <div class="item-name" style="color:${it.color};">${itemLabel(it)} <small>· ${it.rarityName}</small></div>
+          <div class="item-stats">${formatItemStats(it.stats)}</div>
+          ${upLine(it)}
+        </div>
+        <div class="item-btns">
+          ${it.slot === "relic" && p.equipped.relic && p.equipped.relic2
+            ? `<button class="btn-small" data-eq="${it.uid}" data-target="relic">Thay ô 1</button>
+          <button class="btn-small" data-eq="${it.uid}" data-target="relic2">Thay ô 2</button>`
+            : `<button class="btn-small" data-eq="${it.uid}">Mặc</button>`}
+          <button class="btn-small" data-salvage="${it.uid}">Phân giải +${salvageDust(it)} bột</button>
+        </div>
+      `;
+      invGrid.appendChild(card);
+    }
+    invGrid.querySelectorAll("[data-eq]").forEach((b) =>
+      b.addEventListener("click", () => game.equipItem(Number(b.dataset.eq), b.dataset.target))
+    );
+    invGrid.querySelectorAll("[data-salvage]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const it = p.inventory.find((i) => i.uid === Number(b.dataset.salvage));
+        // Ask first for legendary or upgraded items
+        if (it && (it.rarity === "legendary" || it.upLv) && !(await askConfirm(`Phân giải ${itemLabel(it)}?`))) return;
+        game.salvageItem(Number(b.dataset.salvage));
+      })
+    );
+  }
+}
+
+function upLine(it) {
+  const t = formatUpgrade(it);
+  return t ? `<div class="item-up">${t}</div>` : "";
+}
+
+function iconHtml(it, cls = "item-icon") {
+  return it.icon ? `<img class="${cls}" src="assets/icons/${it.icon}.png" alt="" style="border-color:${it.color};">` : "";
+}
+
+// ---------- Blacksmith: pick an item (worn or in the bag), then upgrade it ----------
+const UP_LABEL = { atk: "Công", hp: "HP", str: "STR", dex: "DEX", int: "INT", vit: "VIT" };
+let smithSel = null;
+
+function renderSmith() {
+  const p = game.player;
+  if (!p) return;
+  document.getElementById("smith-dust").textContent = p.dust || 0;
+  document.getElementById("smith-gold").textContent = p.gold;
+  const items = [
+    ...Object.values(p.equipped).filter(Boolean).map((it) => ({ it, worn: true })),
+    ...p.inventory.map((it) => ({ it, worn: false })),
+  ];
+  if (!items.some((x) => x.it.uid === smithSel)) smithSel = items.length ? items[0].it.uid : null;
+  const list = document.getElementById("smith-list");
+  list.innerHTML = items.length ? "" : `<div class="smith-empty">Chưa có trang bị nào để nâng cấp.</div>`;
+  for (const { it, worn } of items) {
+    const row = document.createElement("div");
+    row.className = "smith-row" + (it.uid === smithSel ? " sel" : "");
+    row.dataset.uid = it.uid;
+    row.innerHTML = `${iconHtml(it, "smith-icon")}<div class="smith-row-name" style="color:${it.color};">${itemLabel(it)}${worn ? ` <small>· đang mặc</small>` : ""}</div>`;
+    row.addEventListener("click", () => {
+      smithSel = it.uid;
+      renderSmith();
+    });
+    list.appendChild(row);
+  }
+
+  const det = document.getElementById("smith-detail");
+  const sel = items.find((x) => x.it.uid === smithSel);
+  if (!sel) {
+    det.innerHTML = "";
+    return;
+  }
+  const it = sel.it;
+  const lv = it.upLv || 0;
+  const st = upgradeStat(it);
+  let body;
+  if (lv >= UP_MAX) {
+    body = `<div class="smith-max">Đã đạt +${UP_MAX}, cấp tối đa.</div>`;
+  } else {
+    const cost = upgradeCost(lv);
+    const gain = upgradeBonus(it, lv + 1);
+    const gainTxt = st ? `${UP_LABEL[st] || st} +${gain}` : `+${gain} STR/DEX/INT/VIT (ngẫu nhiên)`;
+    const enough = (p.dust || 0) >= cost;
+    body = `
+      <div class="smith-metrics">
+        <div><span>Lên +${lv + 1}</span><b>${gainTxt}</b></div>
+        <div><span>Thành công</span><b>${Math.round(upgradeRate(lv) * 100)}%</b></div>
+        <div><span>Tốn</span><b style="color:${enough ? "inherit" : "#ff8a8a"};">${cost} bột</b></div>
+        <div><span>Thất bại</span><b class="small">mất bột, giữ +${lv}</b></div>
+      </div>
+      <button class="btn-gold" id="smith-up" ${enough ? "" : "disabled"}>Nâng cấp lên +${lv + 1}</button>`;
+  }
+  const cells = (f) => Array.from({ length: UP_MAX }, (_, i) => `<td class="${i === lv ? "cur" : ""}">${f(i)}</td>`).join("");
+  det.innerHTML = `
+    <div class="smith-head">${iconHtml(it)}<div>
+      <div class="item-name" style="color:${it.color};">${itemLabel(it)} <small>· ${it.rarityName}</small></div>
+      <div class="item-stats">${formatItemStats(it.stats)}</div>${upLine(it)}
+    </div></div>
+    ${body}
+    <table class="smith-table">
+      <tr><td>Cấp</td>${cells((i) => `+${i + 1}`)}</tr>
+      <tr><td>Bột</td>${cells((i) => upgradeCost(i))}</tr>
+      <tr><td>Tỉ lệ</td>${cells((i) => Math.round(upgradeRate(i) * 100) + "%")}</tr>
+    </table>`;
+  document.getElementById("smith-up")?.addEventListener("click", () => {
+    game.upgradeItem(it.uid);
+    renderSmith();
+  });
+}
+
+// ---------- Merchant: buy potions, sell gear ----------
+function renderMerchant() {
+  const p = game.player;
+  if (!p) return;
+  document.getElementById("merchant-gold").textContent = p.gold;
+  const list = document.getElementById("merchant-list");
+  list.innerHTML = p.inventory.length ? "" : `<div class="smith-empty">Túi đồ trống.</div>`;
+  for (const it of p.inventory) {
+    const card = document.createElement("div");
+    card.className = "item-card";
+    card.innerHTML = `${iconHtml(it)}
+      <div class="item-info">
+        <div class="item-name" style="color:${it.color};">${itemLabel(it)} <small>· ${it.rarityName}</small></div>
+        <div class="item-stats">${formatItemStats(it.stats)}</div>${upLine(it)}
+      </div>
+      <div class="item-btns"><button class="btn-small" data-sell="${it.uid}">Bán +${it.price}G</button></div>`;
+    card.querySelector("[data-sell]").addEventListener("click", async () => {
+      if ((it.rarity === "legendary" || it.upLv) && !(await askConfirm(`Bán ${itemLabel(it)}?`))) return;
+      game.sellItem(it.uid);
+      renderMerchant();
+    });
+    list.appendChild(card);
+  }
+}
+
+// ---------- Boss dialog: a couple of lines, then the fight ----------
+const dlg = { lines: [], i: 0 };
+function showBossDialog({ name, lines, sprite }) {
+  dlg.lines = lines;
+  dlg.i = 0;
+  for (const m of [charModal, skillModal, smithModal, merchantModal]) m.style.display = "none";
+  document.getElementById("dlg-name").textContent = name;
+  const spr = MONSTER_SPRITES[sprite];
+  const cv = document.getElementById("dlg-portrait");
+  if (spr) {
+    const s0 = Array.isArray(spr) ? spr[0] : spr;
+    const W = s0.w + 6, H = s0.h + 4;
+    cv.width = W;
+    cv.height = H;
+    const fr = createFrame(W, H, 0, 0);
+    const img = new ImageData(W, H);
+    clearFrame(fr);
+    drawCompiledSprite(fr, spr, W >> 1, H - 2);
+    composite(fr, img.data, hex("#120d18"), 1.2);
+    cv.getContext("2d").putImageData(img, 0, 0);
+  }
+  updateBossDialog();
+  dialogModal.style.display = "block";
+}
+function updateBossDialog() {
+  const last = dlg.i >= dlg.lines.length - 1;
+  document.getElementById("dlg-text").textContent = `"${dlg.lines[dlg.i]}"`;
+  document.getElementById("dlg-step").textContent = `${dlg.i + 1}/${dlg.lines.length}`;
+  document.getElementById("dlg-next").textContent = last ? "Chiến đấu" : "Tiếp";
+}
+function nextBossDialog() {
+  if (dlg.i < dlg.lines.length - 1) {
+    dlg.i++;
+    updateBossDialog();
+  } else endBossDialog();
+}
+function endBossDialog() {
+  dialogModal.style.display = "none";
+  game.startBossFight();
+}
+
+function pipsHtml(lv) {
+  return [1, 2, 3].map((i) => `<i class="pip${i <= lv ? " on" : ""}"></i>`).join("");
+}
+
+function renderSkillModal() {
+  const p = game.player;
+  if (!p) return;
+  document.getElementById("skill-points").textContent = p.skillPoints;
+  const list = document.getElementById("skill-list");
+  list.innerHTML = "";
+  for (const [slot, kb] of Object.entries(SLOT_KEYS)) {
+    const hotkey = keyName(kb, PAD_SLOT[slot]);
+    const sk = p.cls.skills[slot];
+    const lv = p.skillLv[slot] || 0;
+    const now = lv ? `<div class="sk-now">Hiện tại (Cấp ${lv}): ${sk.levels[lv - 1]}</div>` : `<div class="sk-now off">Chưa học — chưa dùng được</div>`;
+    const next = lv < 3 ? `<div class="sk-next">Cấp ${lv + 1}: ${sk.levels[lv]}</div>` : `<div class="sk-next max">Đã đạt cấp tối đa</div>`;
+    const canAdd = p.skillPoints > 0 && lv < 3;
+    const row = document.createElement("div");
+    row.className = lv ? "sk-row" : "sk-row unlearned";
+    row.innerHTML = `
+      <span class="sk-key">${hotkey}</span>
+      <div class="sk-body">
+        <div class="sk-name">${sk.name} <span class="pips">${pipsHtml(lv)}</span>${sk.mp > 0 ? `<span class="sk-mp">${sk.mp} mana</span>` : ""}</div>
+        <div class="sk-desc">${sk.desc}</div>
+        ${now}${next}
+      </div>
+      <button class="btn-gold sk-add" data-learn="${slot}" ${canAdd ? "" : "disabled"} title="${lv ? "Nâng cấp" : "Học"}">+</button>
+    `;
+    list.appendChild(row);
+  }
+  list.querySelectorAll("[data-learn]").forEach((b) =>
+    b.addEventListener("click", () => {
+      game.learnSkill(b.dataset.learn);
+      renderSkillModal();
+    })
+  );
+}
+
+function toggleSkillModal() {
+  if (!game.player) return;
+  const open = skillModal.style.display === "block";
+  skillModal.style.display = open ? "none" : "block";
+  if (!open) renderSkillModal();
+}
+
+function startGame(classId, continueSave) {
+  menuAlive = false;
+  menuScreen.style.display = "none";
+  hud.style.display = "block";
+  game.startClass(classId, { continueSave });
+  const L = padL();
+  showToast(padMode
+    ? `Cần trái đi · ${L.RT} đánh · ${L.X}/${L.Y}/${L.B} kỹ năng · ${L.LT} lướt · ${L.A} nhặt/nói chuyện · ${L.START} túi đồ · ${L.BACK} kỹ năng`
+    : "WASD di chuyển · Chuột trái đánh · Q/E/R/Shift kỹ năng · F nhặt/mở · K bảng kỹ năng", "#ffd452");
+  if (!continueSave) {
+    showToast("Bạn có 1 điểm kỹ năng: hãy học kỹ năng đầu tiên!", "#9fe08a");
+    skillModal.style.display = "block";
+    renderSkillModal();
+  }
+}
+
+// Build Class Selection Cards with compiled pixel sprite preview
+const classGrid = document.getElementById("class-grid");
+for (const cls of Object.values(CLASSES)) {
+  const card = document.createElement("div");
+  card.className = "class-card";
+  card.innerHTML = `
+    <div>
+      <div class="class-head">
+        <canvas class="class-preview" width="34" height="38"></canvas>
+        <div>
+          <h3 class="class-name" style="color:${cls.accent};">${cls.name}</h3>
+          <div class="class-role">${cls.title}</div>
+        </div>
+      </div>
+      <p class="class-desc">${cls.desc}</p>
+      <ul class="class-skills">
+        <li><b>[Q]</b> ${cls.skills.q.name}: ${cls.skills.q.desc}</li>
+        <li><b>[E]</b> ${cls.skills.e.name}: ${cls.skills.e.desc}</li>
+        <li><b>[R]</b> ${cls.skills.r.name}: ${cls.skills.r.desc}</li>
+        <li><b>[Shift]</b> ${cls.skills.dash.name}</li>
+      </ul>
+    </div>
+    <div class="class-btns"></div>
+  `;
+  const save = Game.saveInfo(cls.id);
+  const btns = card.querySelector(".class-btns");
+  if (save) {
+    btns.innerHTML = `<button class="btn-gold" data-play="continue">Chơi tiếp (Lv ${save.level})</button>
+      <button class="btn-small" data-play="new">Chơi mới</button>`;
+  } else {
+    btns.innerHTML = `<button class="btn-gold" data-play="new">Chơi mới — ${cls.name}</button>`;
+  }
+
+  // Render animated crisp pixel hero onto card preview
+  const prevCanvas = card.querySelector("canvas");
+  const pCtx = prevCanvas.getContext("2d");
+  const pFrame = createFrame(34, 38, 0, 0);
+  const pImg = new ImageData(34, 38);
+  let prevIdx = 0;
+  const drawPrev = () => {
+    clearFrame(pFrame);
+    drawCompiledSprite(pFrame, HERO_SPRITES[cls.id], 17, 34, { animIdx: prevIdx });
+    const rig = HERO_RIG[cls.id];
+    drawHeldWeapon(pFrame, HERO_SPRITES[cls.id][prevIdx], rig.hand, 17, 34, rig.weapon, 0, { yOff: prevIdx });
+    composite(pFrame, pImg.data, hex("#0c0912"), 1.2);
+    pCtx.putImageData(pImg, 0, 0);
+  };
+  drawPrev();
+  setInterval(() => {
+    if (!menuAlive) return;
+    prevIdx ^= 1;
+    drawPrev();
+  }, 420);
+
+  card.addEventListener("click", async (ev) => {
+    const choice = ev.target.closest("[data-play]")?.dataset.play || (save ? "continue" : "new");
+    if (choice === "new" && save &&
+      !(await askConfirm(`Chơi mới sẽ xóa bản lưu ${cls.name} Lv ${save.level}. Tiếp tục?`))) return;
+    startGame(cls.id, choice === "continue");
+  });
+
+  classGrid.appendChild(card);
+}
+
+// Input Listeners
+function updateMousePos(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+  const drawW = canvas.width * scale;
+  const drawH = canvas.height * scale;
+  const offX = (rect.width - drawW) / 2;
+  const offY = (rect.height - drawH) / 2;
+  game.mouse.x = Math.max(0, Math.min(canvas.width, (ev.clientX - rect.left - offX) / scale));
+  game.mouse.y = Math.max(0, Math.min(canvas.height, (ev.clientY - rect.top - offY) / scale));
+}
+
+canvas.addEventListener("mousemove", (ev) => {
+  updateMousePos(ev);
+  if (!IS_TV) setPadMode(false);
+});
+canvas.addEventListener("mousedown", (ev) => {
+  updateMousePos(ev);
+  if (ev.button === 0) {
+    if (game.tryClickInteract()) return;
+    game.mouse.down = true;
+    game.useSkill("basic");
+  } else if (ev.button === 2) {
+    game.useSkill("dash");
+  }
+});
+window.addEventListener("mouseup", (ev) => {
+  if (ev.button === 0) game.mouse.down = false;
+});
+canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+window.addEventListener("keydown", (ev) => {
+  // On Android TV a gamepad's D-pad / A can also arrive as arrow / Enter keys: the gamepad loop already used them
+  if (NAV_KEYS.has(ev.code) && performance.now() - lastPadAt < 250) {
+    ev.preventDefault();
+    return;
+  }
+  game.keys.add(ev.code);
+  if (!NAV_KEYS.has(ev.code) && ev.code !== "Escape") setPadMode(false);
+  const box = game.state === "dialog" ? null : activeBox();
+  if (box && NAV_KEYS.has(ev.code)) {
+    // Arrow keys / OK on a TV remote move the highlight in the open menu instead of the hero
+    ev.preventDefault();
+    game.keys.delete(ev.code);
+    document.body.classList.add("nav-focus");
+    if (ev.code === "Enter" || ev.code === "NumpadEnter") activateFocus(box);
+    else moveFocus(box, ev.code.replace("Arrow", "").toLowerCase());
+    return;
+  }
+  if (box && ev.code === "Escape" && box !== menuScreen) {
+    closeBox(box);
+    return;
+  }
+  if (game.state === "dialog") {
+    if (ev.repeat) return;
+    if (ev.code === "Enter" || ev.code === "Space" || ev.code === "KeyF") nextBossDialog();
+    else if (ev.code === "Escape") endBossDialog();
+    return;
+  }
+  if (game.state !== "playing") return;
+
+  if (ev.code === "KeyQ") game.useSkill("q");
+  else if (ev.code === "KeyE") game.useSkill("e");
+  else if (ev.code === "KeyR") game.useSkill("r");
+  else if (ev.code === "ShiftLeft" || ev.code === "ShiftRight") game.useSkill("dash");
+  else if (ev.code === "Digit1") game.usePotion("hp");
+  else if (ev.code === "Digit2") game.usePotion("mp");
+  else if (ev.code === "KeyF") game.interact();
+  else if (ev.code === "KeyB") game.returnToCamp();
+  else if (ev.code === "KeyI" || ev.code === "KeyC") toggleCharModal();
+  else if (ev.code === "KeyK") toggleSkillModal();
+  else if (ev.code === "KeyO") toggleSettings();
+  else if (ev.code === "Escape") {
+    charModal.style.display = "none";
+    skillModal.style.display = "none";
+    diffModal.style.display = "none";
+    smithModal.style.display = "none";
+    merchantModal.style.display = "none";
+  }
+});
+
+window.addEventListener("keyup", (ev) => game.keys.delete(ev.code));
+
+function toggleCharModal() {
+  const open = charModal.style.display === "block";
+  charModal.style.display = open ? "none" : "block";
+  if (!open) renderCharModal();
+}
+
+document.getElementById("btn-char").addEventListener("click", toggleCharModal);
+document.getElementById("btn-close-char").addEventListener("click", () => (charModal.style.display = "none"));
+document.getElementById("btn-close-smith").addEventListener("click", () => (smithModal.style.display = "none"));
+document.getElementById("btn-close-merchant").addEventListener("click", () => (merchantModal.style.display = "none"));
+document.getElementById("dlg-next").addEventListener("click", nextBossDialog);
+document.getElementById("dlg-skip").addEventListener("click", endBossDialog);
+document.getElementById("btn-hp-auto").addEventListener("click", () => game.cycleAutoPotion("hp"));
+document.getElementById("btn-mp-auto").addEventListener("click", () => game.cycleAutoPotion("mp"));
+document.getElementById("btn-skill").addEventListener("click", toggleSkillModal);
+document.getElementById("btn-close-skill").addEventListener("click", () => (skillModal.style.display = "none"));
+document.getElementById("btn-close-diff").addEventListener("click", () => (diffModal.style.display = "none"));
+document.getElementById("diff-normal").addEventListener("click", () => {
+  diffModal.style.display = "none";
+  game.enterDungeon("normal");
+});
+document.getElementById("diff-hell").addEventListener("click", () => {
+  diffModal.style.display = "none";
+  game.enterDungeon("hell");
+});
+document.getElementById("btn-victory-camp").addEventListener("click", () => {
+  victoryModal.style.display = "none";
+  game.finishVictory();
+});
+document.getElementById("btn-camp").addEventListener("click", () => game.returnToCamp());
+document.getElementById("btn-hp-pot").addEventListener("click", () => game.usePotion("hp"));
+document.getElementById("btn-mp-pot").addEventListener("click", () => game.usePotion("mp"));
+document.getElementById("btn-mute").addEventListener("click", (e) => {
+  const muted = sfx.toggleMute();
+  e.target.textContent = muted ? "🔇 Tắt" : "🔊 Âm";
+});
+
+document.getElementById("shop-hp").addEventListener("click", () => game.buyShop("hp_pot"));
+document.getElementById("shop-mp").addEventListener("click", () => game.buyShop("mp_pot"));
+document.getElementById("smith-forge").addEventListener("click", () => game.buyShop("gacha_gear"));
+document.getElementById("shop-sell-common").addEventListener("click", () => game.buyShop("sell_common"));
+document.getElementById("btn-revive").addEventListener("click", () => {
+  deathModal.style.display = "none";
+  game.reviveAtCamp();
+});
+
+// ---------- Settings panel: volumes, text size, gamepad button names ----------
+const settingsModal = document.getElementById("settings-modal");
+function applyBigUi() {
+  const on = uiPrefs.big === "on" || (uiPrefs.big === "auto" && IS_TV);
+  document.body.classList.toggle("big-ui", on);
+  return on;
+}
+function saveUiPrefs() {
+  try { localStorage.setItem("soa_ui", JSON.stringify(uiPrefs)); } catch { /* storage unavailable */ }
+}
+function renderSettings() {
+  for (const k of ["master", "music", "sfx"]) {
+    const v = Math.round(sfx.vol[k] * 100);
+    document.getElementById(`vol-${k}`).value = v;
+    document.getElementById(`vol-${k}-v`).textContent = `${v}%`;
+  }
+  const big = applyBigUi() ? "on" : "off";
+  for (const b of document.querySelectorAll("#set-big button")) b.classList.toggle("on", b.dataset.v === big);
+  for (const b of document.querySelectorAll("#set-labels button")) b.classList.toggle("on", b.dataset.v === uiPrefs.labels);
+}
+function toggleSettings() {
+  const open = settingsModal.style.display === "block";
+  settingsModal.style.display = open ? "none" : "block";
+  if (!open) renderSettings();
+}
+for (const k of ["master", "music", "sfx"]) {
+  document.getElementById(`vol-${k}`).addEventListener("input", (ev) => {
+    sfx.setVolume(k, Number(ev.target.value) / 100);
+    if (k === "music") music.refresh();
+    document.getElementById(`vol-${k}-v`).textContent = `${ev.target.value}%`;
+    if (k === "sfx") sfx.click();
+  });
+}
+for (const b of document.querySelectorAll("#set-big button")) {
+  b.addEventListener("click", () => {
+    uiPrefs.big = b.dataset.v;
+    saveUiPrefs();
+    renderSettings();
+  });
+}
+for (const b of document.querySelectorAll("#set-labels button")) {
+  b.addEventListener("click", () => {
+    uiPrefs.labels = b.dataset.v;
+    saveUiPrefs();
+    renderSettings();
+    relabel();
+  });
+}
+document.getElementById("btn-settings").addEventListener("click", toggleSettings);
+document.getElementById("btn-menu-settings").addEventListener("click", toggleSettings);
+document.getElementById("btn-char-settings").addEventListener("click", () => {
+  charModal.style.display = "none";
+  toggleSettings();
+});
+document.getElementById("btn-close-settings").addEventListener("click", () => (settingsModal.style.display = "none"));
+applyBigUi();
+
+// ---------- Yes / no box (replaces the browser's confirm, so a gamepad can answer it) ----------
+const confirmModal = document.getElementById("confirm-modal");
+let confirmResolve = null;
+function askConfirm(text) {
+  document.getElementById("confirm-text").textContent = text;
+  confirmModal.style.display = "block";
+  return new Promise((res) => (confirmResolve = res));
+}
+function answerConfirm(yes) {
+  confirmModal.style.display = "none";
+  const r = confirmResolve;
+  confirmResolve = null;
+  r?.(yes);
+}
+document.getElementById("confirm-yes").addEventListener("click", () => answerConfirm(true));
+document.getElementById("confirm-no").addEventListener("click", () => answerConfirm(false));
+
+// ---------- Menu navigation with the gamepad or the arrow keys ----------
+const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "NumpadEnter"]);
+const MODAL_ORDER = ["confirm-modal", "death-modal", "victory-modal", "diff-modal", "settings-modal",
+  "smith-modal", "merchant-modal", "skill-modal", "char-modal"];
+function activeBox() {
+  for (const id of MODAL_ORDER) {
+    const el = document.getElementById(id);
+    if (el && el.style.display === "block") return el;
+  }
+  return menuScreen.style.display !== "none" ? menuScreen : null;
+}
+function closeBox(box) {
+  if (box === confirmModal) answerConfirm(false);
+  else if (box.id === "death-modal" || box.id === "victory-modal" || box === menuScreen) return;
+  else box.style.display = "none";
+}
+let focusEl = null, focusKey = null, focusBox = null;
+const focusables = (box) => [...box.querySelectorAll("button, input[type=range], .smith-row")]
+  .filter((el) => !el.disabled && el.offsetParent !== null);
+// Something that still names the same button after its menu is redrawn
+const keyOf = (el) => (el.id ? "#" + el.id
+  : el.tagName + "?" + (Object.keys(el.dataset).length ? Object.entries(el.dataset).map(([k, v]) => `${k}=${v}`).join("&") : el.textContent.trim()));
+function setFocus(el) {
+  if (focusEl) focusEl.classList.remove("pad-focus");
+  focusEl = el;
+  focusKey = el ? keyOf(el) : null;
+  if (el) {
+    el.classList.add("pad-focus");
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+// Keep a highlight inside the open menu, finding the same button again after the menu redraws itself
+function ensureFocus(box) {
+  if (box !== focusBox) {
+    focusBox = box;
+    setFocus(null);
+  }
+  const list = focusables(box);
+  if (focusEl && focusEl.isConnected && list.includes(focusEl)) return list;
+  let el = focusKey ? list.find((x) => keyOf(x) === focusKey) : null;
+  if (!el && box.dataset.padFirst) el = box.querySelector(box.dataset.padFirst);
+  setFocus(el && list.includes(el) ? el : list[0] || null);
+  return list;
+}
+function moveFocus(box, dir) {
+  const list = ensureFocus(box);
+  if (!focusEl) return;
+  if (focusEl.type === "range" && (dir === "left" || dir === "right")) {
+    focusEl.value = Number(focusEl.value) + (dir === "right" ? 1 : -1) * (Number(focusEl.step) || 5);
+    focusEl.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  const r0 = focusEl.getBoundingClientRect();
+  const cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+  let best = null, bestScore = Infinity;
+  for (const el of list) {
+    if (el === focusEl) continue;
+    const r = el.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+    const main = dir === "right" ? dx : dir === "left" ? -dx : dir === "down" ? dy : -dy;
+    const side = dir === "right" || dir === "left" ? dy : dx;
+    if (main <= 2) continue;
+    const score = main + Math.abs(side) * 2.2;
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+  if (best) {
+    setFocus(best);
+    sfx.click();
+  }
+}
+function activateFocus(box) {
+  ensureFocus(box);
+  if (focusEl && focusEl.type !== "range") focusEl.click();
+}
+
+// On-screen key names for buttons that carry data-kb / data-pad
+function relabel() {
+  for (const el of document.querySelectorAll("[data-pad]")) {
+    el.textContent = padMode ? el.dataset.pad.replace(/\{(\w+)\}/g, (_, k) => padL()[k] || k) : el.dataset.kb;
+  }
+}
+function setPadMode(on, fam = padFam) {
+  if (on === padMode && fam === padFam) return;
+  padMode = on;
+  padFam = fam;
+  document.body.classList.toggle("pad-mode", on);
+  if (on) document.body.classList.add("nav-focus");
+  else document.body.classList.remove("nav-focus");
+  relabel();
+  if (game.player) game.pushHud(true);
+}
+
+// ---------- Gamepad loop ----------
+const pad = new PadInput();
+let padLast = performance.now();
+let lastPadAt = -1e9; // last time a gamepad button or the D-pad was down
+let campHold = 0;
+function padLoop(now) {
+  const dt = Math.min(0.1, (now - padLast) / 1000);
+  padLast = now;
+  const st = pad.poll(dt);
+  if (st && st.held.size) lastPadAt = now;
+  if (st && st.active && (!padMode || st.family !== padFam)) setPadMode(true, st.family);
+  game.pad.active = !!st && padMode;
+  if (st && padMode) routePad(st, dt);
+  requestAnimationFrame(padLoop);
+}
+function routePad(st, dt) {
+  const P = st.pressed;
+  const gp = game.pad;
+  if (game.state === "dialog") {
+    gp.move = { x: 0, y: 0 };
+    gp.attack = false;
+    if (P.has("A")) nextBossDialog();
+    else if (P.has("B")) endBossDialog();
+    return;
+  }
+  const box = activeBox();
+  if (box) {
+    gp.move = { x: 0, y: 0 };
+    gp.attack = false;
+    if (st.nav) moveFocus(box, st.nav);
+    else ensureFocus(box);
+    if (P.has("A")) activateFocus(box);
+    else if (P.has("B")) closeBox(box);
+    else if (P.has("START") && box === charModal) toggleCharModal();
+    else if (P.has("BACK") && box === skillModal) toggleSkillModal();
+    return;
+  }
+  if (game.state !== "playing") return;
+  gp.move = st.move;
+  if (Math.hypot(st.move.x, st.move.y) > 0.3) gp.lastMoveAng = Math.atan2(st.move.y, st.move.x);
+  gp.aim = st.aim;
+  gp.attack = st.held.has("RT");
+  if (P.has("X")) game.useSkill("q");
+  if (P.has("Y")) game.useSkill("e");
+  if (P.has("B")) game.useSkill("r");
+  if (P.has("LT")) game.useSkill("dash");
+  if (P.has("A")) game.interact();
+  if (P.has("LB")) game.usePotion("hp");
+  if (P.has("RB")) game.usePotion("mp");
+  if (P.has("START")) toggleCharModal();
+  if (P.has("BACK")) toggleSkillModal();
+  // Hold D-pad down for a moment to go back to camp
+  if (st.held.has("DOWN")) {
+    campHold += dt;
+    if (campHold > 0.6) {
+      campHold = -999;
+      game.returnToCamp();
+    }
+  } else campHold = 0;
+}
+requestAnimationFrame(padLoop);
+
+// ---------- TV app: the remote's Back button ----------
+// Returns true when the game used it (closed a menu); false lets the app ask to exit
+window.__tvBack = () => {
+  if (game.state === "dialog") {
+    endBossDialog();
+    return true;
+  }
+  const box = activeBox();
+  if (box && box !== menuScreen) {
+    closeBox(box);
+    return true;
+  }
+  return false;
+};

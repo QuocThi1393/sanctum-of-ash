@@ -1,0 +1,1968 @@
+import { CLASSES } from "./classes.js";
+import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
+import { FxManager, FX_LIB } from "./fxManager.js";
+import { HERO_SPRITES, MONSTER_SPRITES, PROP_SPRITES, drawCompiledSprite, drawHeldWeapon, swingAngle, HERO_RIG, MONSTER_RIG, DROP_ICONS, loadDropIcons, NPC_SPRITES, NPC_RIG } from "./sprites.js";
+import { generateItem, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, setNextItemId, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust } from "./loot.js";
+import { sfx } from "./audio.js";
+import { VfxPlayer, loadVfx } from "./vfx.js";
+import { music } from "./music.js";
+import { painterFor } from "../pixelfx/core/fx.js";
+import { hex } from "../pixelfx/core/color.js";
+
+const VIEW_W = 480;
+const VIEW_H = 270;
+
+// Difficulty tuning — change these numbers to make the game easier or harder.
+const DIFF = {
+  mobAtk: 2,          // normal monsters & elites: damage ×2
+  mobHp: 3,           // normal monsters & elites: HP ×3
+  mobCount: 2,        // monsters per room ×2
+  bossMul: 3,         // bosses: HP, damage, move speed, attack speed ×3
+  bossEnrageMul: 5,   // bosses below 50% HP: damage, move speed, attack speed ×5
+  hellMul: 2,         // Địa Ngục difficulty: every monster & boss stat ×2 (items dropped ×2 too)
+  gearDropMul: 0.5,   // item drop chances ×0.5 (monsters, elites, bosses, chests)
+  forgeCost: 900,     // gold to forge a random item at the camp altar
+};
+// Skill levels 1–3: damage multiplier and cooldown multiplier
+// Two lines each boss says before the fight (the last button reads "Chiến đấu")
+const BOSS_LINES = {
+  boss_vaelgor: ["Hầm Mộ này là đất của người chết. Kẻ còn thở như ngươi không có chỗ ở đây.",
+    "Rút kiếm đi. Ta sẽ cho ngươi một cái chết xứng với hiệp sĩ!"],
+  boss_malakor: ["Ba trăm mùa đông ta đã sống nhờ những linh hồn lạc lối như ngươi.",
+    "Đứng yên nào... cây trượng của ta đang đói."],
+  boss_ignis: ["Mọi thứ rồi sẽ thành tro. Thánh Đường này, thành phố kia... và cả ngươi.",
+    "Lại gần ngọn lửa thêm chút nữa đi, kẻ lữ hành!"],
+  boss_meshifto: ["Kẻ phàm trần... ngươi dám bước vào Ngục Xích Huyết?",
+    "Mỗi sợi xích trên người ta trói một linh hồn. Linh hồn ngươi sẽ là sợi tiếp theo!"],
+  boss_beast: ["(Ba cái đầu cùng ngẩng lên. Lửa đen nhỏ giọt từ những hàm răng...)",
+    "GRRRAAAOOO!!!"],
+};
+
+const SKILL_DMG_MUL = [1, 1.4, 1.9];
+const SKILL_CD_MUL = [1, 1, 0.8];
+const DASH_CD_MUL = [1, 0.83, 0.67];
+const SAVE_PREFIX = "soa_save_";
+const META_KEY = "soa_meta";
+
+const MONSTER_DEFS = {
+  skeleton: { name: "Chiến Binh Xương", hp: 46, atk: 9, spd: 38, range: 18, cd: 1.1, exp: 18, sprite: "skeleton", ranged: false },
+  cultist:  { name: "Tín Đồ Hắc Ám",    hp: 38, atk: 11, spd: 32, range: 115, cd: 1.75, exp: 22, sprite: "cultist", ranged: true, projCol: "#c84bff" },
+  ghoul:    { name: "Ma Xác Độc",        hp: 54, atk: 10, spd: 46, range: 17, cd: 0.95, exp: 20, sprite: "ghoul", ranged: false },
+  frost_imp:{ name: "Quỷ Băng",          hp: 44, atk: 12, spd: 42, range: 105, cd: 1.55, exp: 25, sprite: "frost_imp", ranged: true, projCol: "#62dcff" },
+
+  boss_vaelgor: { name: "Lord Vaelgor — Kỵ Sĩ Tử Thần", hp: 520, atk: 22, spd: 46, range: 26, cd: 1.25, exp: 240, sprite: "boss_vaelgor", boss: true },
+  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 780, atk: 27, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true },
+  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 1150, atk: 34, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true },
+
+  hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 80, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
+  fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 13, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
+  boss_meshifto: { name: "Chúa Quỷ Meshifto", hp: 1500, atk: 40, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
+  boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 2250, atk: 60, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
+};
+
+export class Game {
+  constructor(canvas, minimapCanvas, uiCallbacks) {
+    this.canvas = canvas;
+    this.canvas.width = VIEW_W;
+    this.canvas.height = VIEW_H;
+    this.ctx = canvas.getContext("2d");
+
+    this.minimapCanvas = minimapCanvas;
+    this.minimapCtx = minimapCanvas.getContext("2d");
+
+    this.ui = uiCallbacks;
+    this.fx = new FxManager(VIEW_W, VIEW_H);
+    this.vfx = new VfxPlayer(); // pre-rendered effect clips (assets/vfx)
+    // Gamepad state, filled every frame by main.js (gamepad.js): left stick, right-stick angle, RT held
+    this.pad = { active: false, move: { x: 0, y: 0 }, aim: null, attack: false, lastMoveAng: null };
+
+    this.keys = new Set();
+    this.mouse = { x: VIEW_W / 2, y: VIEW_H / 2, down: false, worldX: 0, worldY: 0 };
+
+    this.state = "menu"; // menu | playing | dead
+    this.floor = null;
+    this.highestFloor = 1;
+    this.player = null;
+    this.enemies = [];
+    this.projectiles = [];
+    this.hazards = [];
+    this.drops = [];
+    this.pendingStrikes = [];
+
+    this.camX = 0;
+    this.camY = 0;
+    this.shakeT = 0;
+    this.shakeAmp = 0;
+    this.hitStop = 0;
+    this.bossAnnounced = false;
+    this.campfireHealAcc = 0;
+    this.lastHudPush = 0;
+    this.lastTime = 0;
+    this.running = false;
+    this.difficulty = "normal"; // normal | hell
+    this.meta = Game.loadMeta(); // { hellUnlocked }
+    this.lastSave = 0;
+
+    loadDropIcons([...ITEM_ICONS, "081_gold_coin", "031_red_health_potion", "032_blue_mana_potion"]);
+    loadVfx();
+  }
+
+  // ---------- Save / load (browser storage, one save per class) ----------
+  static loadMeta() {
+    try { return JSON.parse(localStorage.getItem(META_KEY)) || { hellUnlocked: false }; } catch { return { hellUnlocked: false }; }
+  }
+  static saveInfo(classId) {
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE_PREFIX + classId));
+      return s && s.player ? { level: s.player.level, highestFloor: s.highestFloor || 1 } : null;
+    } catch { return null; }
+  }
+  static deleteSave(classId) {
+    try { localStorage.removeItem(SAVE_PREFIX + classId); } catch { /* storage unavailable */ }
+  }
+  saveMeta() {
+    try { localStorage.setItem(META_KEY, JSON.stringify(this.meta)); } catch { /* storage unavailable */ }
+  }
+  saveGame() {
+    const p = this.player;
+    if (!p) return;
+    const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
+      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp"];
+    const data = { classId: p.classId, highestFloor: this.highestFloor, player: {} };
+    for (const k of keep) data.player[k] = p[k];
+    try { localStorage.setItem(SAVE_PREFIX + p.classId, JSON.stringify(data)); } catch { /* storage unavailable */ }
+    this.lastSave = performance.now();
+  }
+
+  startClass(classId, opts = {}) {
+    const cls = CLASSES[classId];
+    if (!cls) return;
+    sfx.init();
+
+    this.player = {
+      classId,
+      cls,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      flip: false,
+      level: 1,
+      exp: 0,
+      nextExp: 50,
+      statPoints: 0,
+      str: cls.baseStats.str,
+      dex: cls.baseStats.dex,
+      int: cls.baseStats.int,
+      vit: cls.baseStats.vit,
+      hp: cls.baseStats.hp,
+      mp: cls.baseStats.mp,
+      gold: 60,
+      hpPotions: 3,
+      mpPotions: 2,
+      equipped: { weapon: null, armor: null, relic: null, relic2: null },
+      inventory: [],
+      skillLv: { basic: 0, q: 0, e: 0, r: 0, dash: 0 },
+      skillPoints: 1,
+      playTime: 0,
+      dust: 0,
+      autoHp: 30,
+      autoMp: 20,
+      autoPotCd: 0,
+      cooldowns: { basic: 0, q: 0, e: 0, r: 0, dash: 0 },
+      shieldT: 0,
+      hasteT: 0,
+      dashT: 0,
+      dashVx: 0,
+      dashVy: 0,
+      invulnT: 0,
+      flashT: 0,
+      walkPhase: 0,
+      kills: 0,
+    };
+
+    this.highestFloor = 1;
+    this.difficulty = "normal";
+    if (opts.continueSave) {
+      try {
+        const s = JSON.parse(localStorage.getItem(SAVE_PREFIX + classId));
+        if (s && s.player) {
+          Object.assign(this.player, s.player);
+          this.player.equipped = { weapon: null, armor: null, relic: null, relic2: null, ...s.player.equipped };
+          this.highestFloor = s.highestFloor || 1;
+          const uids = [...this.player.inventory, ...Object.values(this.player.equipped)].filter(Boolean).map((i) => i.uid);
+          setNextItemId(Math.max(0, ...uids) + 1);
+        }
+      } catch { /* corrupt save: start fresh */ }
+    } else {
+      Game.deleteSave(classId);
+    }
+
+    const stats = this.getDerivedStats();
+    this.player.hp = stats.maxHp;
+    this.player.mp = stats.maxMp;
+
+    this.loadFloor(0); // Start at Sanctuary Campfire!
+    this.state = "playing";
+    this.fx.addText(this.player.x, this.player.y - 26, "SANCTUARY CAMP", "#ffd94a", true);
+    this.pushHud(true);
+    if (!this.running) {
+      this.running = true;
+      this.lastTime = performance.now();
+      requestAnimationFrame((t) => this.loop(t));
+    }
+  }
+
+  getDerivedStats() {
+    const p = this.player;
+    const b = p.cls.baseStats;
+    const eq = { atk: 0, def: 0, hp: 0, mp: 0, crit: 0, str: 0, dex: 0, int: 0, vit: 0, spd: 0 };
+    for (const item of Object.values(p.equipped)) {
+      if (!item) continue;
+      for (const [k, v] of Object.entries(item.stats)) eq[k] = (eq[k] || 0) + v;
+      const up = upgradeStat(item);
+      if (item.upLv && up) eq[up] = (eq[up] || 0) + upgradeBonus(item);
+    }
+
+    const str = p.str + eq.str;
+    const dex = p.dex + eq.dex;
+    const int = p.int + eq.int;
+    const vit = p.vit + eq.vit;
+
+    const maxHp = Math.round(b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + eq.hp);
+    const maxMp = Math.round(b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp);
+    const primary = p.classId === "mage" ? int : p.classId === "paladin" ? str : dex;
+    const atk = Math.round(b.atk + (p.level - 1) * b.atkPerLevel + primary * 1.45 + eq.atk);
+    const def = Math.round(b.def + vit * 0.45 + eq.def);
+    const crit = Math.min(65, Math.round(b.crit + dex * 0.65 + eq.crit));
+    const hasteMul = p.hasteT > 0 ? 1.35 : 1.0;
+    const spd = Math.round((b.spd + Math.min(34, dex * 0.75) + eq.spd) * hasteMul);
+
+    return { maxHp, maxMp, atk, def, crit, spd, str, dex, int, vit, hasteMul };
+  }
+
+  loadFloor(floorNum) {
+    this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount });
+    if (floorNum > this.highestFloor) this.highestFloor = floorNum;
+    if (this.difficulty === "hell" && floorNum > 0) this.floor.name += " · Địa Ngục";
+    this.fx.clearWorld();
+    this.vfx.clear();
+    this.enemies = [];
+    this.projectiles = [];
+    this.hazards = [];
+    this.drops = [];
+    this.pendingStrikes = [];
+    this.bossAnnounced = false;
+
+    this.player.x = this.floor.spawn.x;
+    this.player.y = this.floor.spawn.y;
+
+    // Populate ambient pixelfx
+    if (this.floor.campfire) {
+      this.fx.addAmbient(FX_LIB.campfire, { x: this.floor.campfire.x, y: this.floor.campfire.y });
+    }
+    if (this.floor.portal && this.floor.portal.active) {
+      this.fx.addAmbient(FX_LIB.portal, { x: this.floor.portal.x, y: this.floor.portal.y + 8 });
+    }
+    if (this.floor.backPortal) {
+      this.fx.addAmbient(FX_LIB.portal, {
+        x: this.floor.backPortal.x,
+        y: this.floor.backPortal.y + 8,
+        palette: ["#0c1a30", "#163b6b", "#2a6cb8", "#5eb8ff", "#b8e6ff", "#ffffff"],
+      });
+    }
+
+    const torchTint = FLOOR_THEMES[this.floor.themeKey]?.torchTint;
+    for (const t of this.floor.torches) {
+      const mod = t.type === "brazier" ? FX_LIB.brazier : FX_LIB.torch;
+      const opts = { x: t.x, y: t.y, seed: ((t.x + t.y) | 0) % 97 };
+      if (torchTint) opts.palette = torchTint;
+      this.fx.addAmbient(mod, opts);
+    }
+
+    // Spawn enemies & Boss
+    for (const sp of this.floor.spawns) {
+      const def = MONSTER_DEFS[sp.kind];
+      const fScale = 1 + (Math.max(1, floorNum) - 1) * 0.42;
+      const eliteMul = sp.elite ? 2.3 : 1.0;
+      const hell = this.difficulty === "hell" ? DIFF.hellMul : 1;
+      const hpMul = (sp.boss ? DIFF.bossMul : DIFF.mobHp) * hell;
+      const atkMul = (sp.boss ? DIFF.bossMul : DIFF.mobAtk) * hell;
+      const spdMul = (sp.boss ? DIFF.bossMul : 1) * hell;
+      const hp = Math.round(def.hp * fScale * eliteMul * hpMul);
+      this.enemies.push({
+        kind: sp.kind,
+        name: sp.elite ? `${def.name} (Tinh Anh)` : def.name,
+        sprite: def.sprite,
+        x: sp.x,
+        y: sp.y,
+        homeX: sp.x,
+        homeY: sp.y,
+        hp,
+        maxHp: hp,
+        atk: Math.round(def.atk * fScale * (sp.elite ? 1.35 : 1) * atkMul),
+        spd: def.spd * (sp.elite ? 1.12 : 1) * spdMul,
+        range: def.range,
+        cd: def.cd / spdMul,
+        cdTimer: Math.random() * 0.6,
+        exp: Math.round(def.exp * fScale * (sp.elite ? 2.6 : 1)),
+        ranged: !!def.ranged,
+        projCol: def.projCol || "#ff5566",
+        elite: !!sp.elite,
+        boss: !!sp.boss,
+        scale: sp.boss ? 1 : 1,
+        flip: false,
+        flashT: 0,
+        freezeT: 0,
+        stunT: 0,
+        burnT: 0,
+        burnDmg: 0,
+        poisonT: 0,
+        poisonDmg: 0,
+        bossSkillCd: 3.0,
+        phase: 1,
+        alerted: false,
+        dormant: !!sp.boss, // bosses stand still until the player talks to them
+        room: sp.boss ? this.floor.bossRoom : null,
+        outT: 0,
+      });
+    }
+
+    this.centerCamera();
+    music.play(floorNum === 0 ? "camp" : "dungeon");
+    this.ui.onFloorChange?.(this.floor);
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  centerCamera() {
+    const targetX = this.player.x - VIEW_W / 2;
+    const targetY = this.player.y - VIEW_H / 2;
+    this.camX = Math.max(0, Math.min(this.floor.w - VIEW_W, targetX));
+    this.camY = Math.max(0, Math.min(this.floor.h - VIEW_H, targetY));
+  }
+
+  loop(now) {
+    const rawDt = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+
+    if (this.state === "playing") {
+      this.update(dt, now);
+      this.render();
+    }
+    if (this.running) requestAnimationFrame((t) => this.loop(t));
+  }
+
+  update(dt, now) {
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      this.fx.update(dt * 0.15, this.camX, this.camY);
+      return;
+    }
+
+    const p = this.player;
+    const stats = this.getDerivedStats();
+
+    // Timers & passive regen
+    for (const k of Object.keys(p.cooldowns)) {
+      if (p.cooldowns[k] > 0) p.cooldowns[k] = Math.max(0, p.cooldowns[k] - dt * stats.hasteMul);
+    }
+    if (p.shieldT > 0) p.shieldT -= dt;
+    if (p.hasteT > 0) p.hasteT -= dt;
+    if (p.invulnT > 0) p.invulnT -= dt;
+    if (p.flashT > 0) p.flashT -= dt;
+    if (p.swingT > 0) p.swingT -= dt;
+    if (p.lockMsgT > 0) p.lockMsgT -= dt;
+    p.playTime = (p.playTime || 0) + dt;
+    if (this.shakeT > 0) this.shakeT -= dt;
+
+    p.mp = Math.min(stats.maxMp, p.mp + (2.8 + stats.int * 0.2) * dt);
+    p.hp = Math.min(stats.maxHp, p.hp + 0.6 * dt);
+
+    // Auto potions: drink below the chosen % (Tắt / 20% / 30%), at most one every second
+    if (p.autoPotCd > 0 || this.floor.floorNum === 0) p.autoPotCd = Math.max(0, p.autoPotCd - dt);
+    else if (p.autoHp && p.hpPotions > 0 && p.hp < stats.maxHp * p.autoHp / 100) {
+      this.usePotion("hp");
+      p.autoPotCd = 1;
+    } else if (p.autoMp && p.mpPotions > 0 && p.mp < stats.maxMp * p.autoMp / 100) {
+      this.usePotion("mp");
+      p.autoPotCd = 1;
+    }
+
+    // Campfire healing aura in Sanctuary
+    if (this.floor.campfire) {
+      const dist = Math.hypot(p.x - this.floor.campfire.x, p.y - this.floor.campfire.y);
+      if (dist < 62) {
+        p.hp = Math.min(stats.maxHp, p.hp + 16 * dt);
+        p.mp = Math.min(stats.maxMp, p.mp + 20 * dt);
+        this.campfireHealAcc += dt;
+        if (this.campfireHealAcc >= 1.1 && (p.hp < stats.maxHp || p.mp < stats.maxMp)) {
+          this.campfireHealAcc = 0;
+          this.fx.addText(p.x, p.y - 22, "+REST", "#88ff99");
+        }
+      }
+    }
+
+    // Movement
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      this.tryMovePlayer(p.dashVx * dt, p.dashVy * dt);
+    } else {
+      let mx = 0, my = 0;
+      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) my -= 1;
+      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) my += 1;
+      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) mx -= 1;
+      if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) mx += 1;
+      // Gamepad left stick (analog: a half push walks at half speed)
+      let analog = 1;
+      if (!mx && !my && this.pad.active && (this.pad.move.x || this.pad.move.y)) {
+        mx = this.pad.move.x;
+        my = this.pad.move.y;
+        analog = Math.min(1, Math.hypot(mx, my));
+      }
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        mx /= len;
+        my /= len;
+        this.tryMovePlayer(mx * stats.spd * analog * dt, my * stats.spd * analog * dt);
+        p.walkPhase += dt * 11;
+        if (mx !== 0) p.flip = mx < 0;
+      }
+    }
+
+    // Update mouse world position & continuous basic attack when holding LMB or J
+    this.mouse.worldX = this.camX + this.mouse.x;
+    this.mouse.worldY = this.camY + this.mouse.y;
+    if (this.pad.active) {
+      const pt = this.padAimPoint();
+      this.mouse.worldX = pt.x;
+      this.mouse.worldY = pt.y;
+    }
+    if (this.mouse.down || this.keys.has("KeyJ") || this.keys.has("Space") || (this.pad.active && this.pad.attack)) {
+      this.useSkill("basic");
+    }
+
+    // Auto-collect nearby gold & potions
+    this.updateDrops(dt);
+    this.updateProjectiles(dt);
+    this.updateHazards(dt);
+    this.updatePendingStrikes(dt);
+    this.updateEnemies(dt);
+    this.fx.update(dt, this.camX, this.camY);
+    this.vfx.update(dt);
+
+    // Smooth camera follow
+    const tx = Math.max(0, Math.min(this.floor.w - VIEW_W, p.x - VIEW_W / 2));
+    const ty = Math.max(0, Math.min(this.floor.h - VIEW_H, p.y - VIEW_H / 2));
+    this.camX += (tx - this.camX) * Math.min(1, dt * 10);
+    this.camY += (ty - this.camY) * Math.min(1, dt * 10);
+
+    // Check interactable prompt
+    this.updateNearbyPrompt();
+    this.revealRooms();
+    if (now - this.lastSave > 30000) this.saveGame();
+
+    if (now - this.lastHudPush > 80) {
+      this.pushHud(false);
+      this.lastHudPush = now;
+    }
+  }
+
+  // Light up a room the first time the player steps into it
+  revealRooms() {
+    const f = this.floor;
+    if (!f.corridors) return;
+    const tx = this.player.x / TILE, ty = this.player.y / TILE;
+    for (const r of f.rooms) {
+      if (!r.seen && tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h) r.seen = true;
+    }
+  }
+
+  learnSkill(slot) {
+    const p = this.player;
+    if (!p || p.skillPoints <= 0 || (p.skillLv[slot] || 0) >= 3) return;
+    p.skillLv[slot] = (p.skillLv[slot] || 0) + 1;
+    p.skillPoints--;
+    sfx.levelUp();
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  tryMovePlayer(dx, dy) {
+    const p = this.player;
+    if (isWalkable(this.floor, p.x + dx, p.y, 5)) p.x += dx;
+    if (isWalkable(this.floor, p.x, p.y + dy, 5)) p.y += dy;
+  }
+
+  // Gamepad aim: the nearest enemy (towards the right stick when it is pushed), else straight ahead
+  padAimPoint() {
+    const p = this.player;
+    const dir = this.pad.aim;
+    let best = null, bestScore = Infinity;
+    for (const e of this.enemies) {
+      if (e.dormant || e.hp <= 0) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+      if (d > 230) continue;
+      let score = d;
+      if (dir != null) {
+        const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - dir), Math.cos(Math.atan2(dy, dx) - dir)));
+        if (diff > 0.6) continue;
+        score = d * (1 + diff * 2);
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    if (best) return { x: best.x, y: best.y - 8 };
+    const ang = dir != null ? dir : this.padMoveAngle();
+    return { x: p.x + Math.cos(ang) * 70, y: p.y - 8 + Math.sin(ang) * 70 };
+  }
+
+  // Direction of the left stick, or the last one used, or the way the hero faces
+  padMoveAngle() {
+    const m = this.pad.move;
+    if (Math.hypot(m.x, m.y) > 0.3) return Math.atan2(m.y, m.x);
+    return this.pad.lastMoveAng ?? (this.player.flip ? Math.PI : 0);
+  }
+
+  getAimAngle() {
+    const dx = this.mouse.worldX - this.player.x;
+    const dy = (this.mouse.worldY) - (this.player.y - 8);
+    if (Math.hypot(dx, dy) < 2) return this.player.flip ? Math.PI : 0;
+    return Math.atan2(dy, dx);
+  }
+
+  useSkill(slot) {
+    if (this.state !== "playing") return;
+    const p = this.player;
+    const sk = p.cls.skills[slot];
+    if (!sk || p.cooldowns[slot] > 0) return;
+    const lv = p.skillLv[slot] || 0;
+    if (lv === 0) {
+      if (!(p.lockMsgT > 0)) {
+        this.fx.addText(p.x, p.y - 24, "CHƯA HỌC KỸ NĂNG (K)", "#b8a8c8");
+        p.lockMsgT = 1.2;
+      }
+      return;
+    }
+    if (p.mp < sk.mp) {
+      if (slot !== "basic") this.fx.addText(p.x, p.y - 24, "LOW MANA", "#6bc2ff");
+      return;
+    }
+
+    p.mp -= sk.mp;
+    p.cooldowns[slot] = sk.cd * (slot === "dash" ? DASH_CD_MUL : SKILL_CD_MUL)[lv - 1];
+    if (slot !== "dash") p.swingT = 0.28;
+
+    const stats = this.getDerivedStats();
+    stats.atk = Math.round(stats.atk * SKILL_DMG_MUL[lv - 1]);
+    // With a gamepad the dash follows the left stick, not the auto-aim target
+    const ang = slot === "dash" && this.pad.active ? this.padMoveAngle() : this.getAimAngle();
+    p.flip = Math.cos(ang) < 0;
+    const aimX = Math.max(24, Math.min(this.floor.w - 24, this.mouse.worldX));
+    const aimY = Math.max(24, Math.min(this.floor.h - 24, this.mouse.worldY));
+
+    // ---- MAGE SKILLS ----
+    if (p.classId === "mage") {
+      if (slot === "basic") {
+        sfx.cast();
+        this.projectiles.push({
+          from: "player", x: p.x, y: p.y - 9,
+          vx: Math.cos(ang) * 195, vy: Math.sin(ang) * 195,
+          r: 5, life: 1.0, dmg: stats.atk, color: "#a86bff", core: "#ffffff",
+          fxHit: FX_LIB.hitSpark, hitPal: ["#2c1052", "#7c32d8", "#d29eff", "#ffffff"],
+        });
+      } else if (slot === "q") {
+        // Fireball
+        sfx.fireCast();
+        const fxInst = this.fx.spawn(FX_LIB.fireball, { x: p.x, y: p.y - 8, angle: ang, flip: false }, 1.2);
+        this.projectiles.push({
+          from: "player", x: p.x, y: p.y - 8,
+          vx: Math.cos(ang) * 155, vy: Math.sin(ang) * 155,
+          r: 8, life: 1.2, dmg: Math.round(stats.atk * 2.1), color: "#ff7a22", core: "#fff2a0",
+          explodeR: 54, burn: Math.round(stats.atk * 0.45), attachFx: fxInst,
+        });
+      } else if (slot === "e") {
+        // Frost Nova
+        sfx.ice();
+        this.vfx.play("frost_field", p.x, p.y);
+        this.damageArea(p.x, p.y, 78, Math.round(stats.atk * 1.45), { freeze: 2.8, stun: 1.0 });
+        this.addShake(0.2, 2);
+      } else if (slot === "r") {
+        // Meteor + Lightning Strike
+        sfx.thunderCharge();
+        this.fx.spawn(FX_LIB.magicCircle, { x: p.x, y: p.y }, 1.1);
+        this.fx.spawn(FX_LIB.meteor, { x: aimX, y: aimY }, 1.7);
+        this.vfx.play("thunder_strike", aimX, aimY, { delay: 0.23 });
+        this.fx.addTelegraph(aimX, aimY, 64, 0.45, "#ff8c2e");
+        this.pendingStrikes.push({
+          t: 0.45, x: aimX, y: aimY, r: 66,
+          dmg: Math.round(stats.atk * 3.4), burn: Math.round(stats.atk * 0.6), stun: 1.1,
+          shake: 3, sound: "lightning",
+        });
+      } else if (slot === "dash") {
+        sfx.blink();
+        this.fx.spawn(FX_LIB.blinkOut, { x: p.x, y: p.y }, 0.7);
+        const step = 12;
+        for (let i = 0; i < 7; i++) {
+          this.tryMovePlayer(Math.cos(ang) * step, Math.sin(ang) * step);
+        }
+        p.invulnT = 0.45;
+        this.fx.spawn(FX_LIB.blinkIn, { x: p.x, y: p.y }, 0.7);
+      }
+      return;
+    }
+
+    // ---- PALADIN SKILLS ----
+    if (p.classId === "paladin") {
+      if (slot === "basic") {
+        sfx.slash();
+        this.fx.spawn(FX_LIB.swordSlash, {
+          x: p.x + Math.cos(ang) * 8, y: p.y,
+          flip: Math.cos(ang) < 0,
+          palette: ["#4a2a08", "#8f5610", "#d48c1c", "#ffd23f", "#fff099", "#fff9d6", "#ffffff"],
+          radius: 36,
+        }, 0.55);
+        this.damageArc(p.x, p.y, ang, 46, Math.PI * 0.78, Math.round(stats.atk * 1.1), { knock: 20 });
+      } else if (slot === "q") {
+        // Spin Slash + Divine Shield
+        sfx.spin();
+        this.fx.spawn(FX_LIB.spinSlash, {
+          x: p.x, y: p.y, radius: 48,
+          palette: ["#4a2a08", "#8f5610", "#d48c1c", "#ffd23f", "#fff099", "#fff9d6", "#ffffff"],
+        }, 0.75);
+        this.fx.spawn(FX_LIB.divineShield, { x: p.x, y: p.y }, 3.0);
+        p.shieldT = 2.5 + 0.5 * lv;
+        this.damageArea(p.x, p.y, 54, Math.round(stats.atk * 1.75), { knock: 26 });
+        this.addShake(0.18, 2);
+      } else if (slot === "e") {
+        // Holy Smite
+        sfx.smite();
+        this.fx.spawn(FX_LIB.smite, { x: aimX, y: aimY }, 1.4);
+        this.fx.addTelegraph(aimX, aimY, 50, 0.35, "#ffd94a");
+        this.pendingStrikes.push({
+          t: 0.35, x: aimX, y: aimY, r: 52,
+          dmg: Math.round(stats.atk * 2.5), stun: 1.5, shake: 2.5, sound: "fireball",
+        });
+      } else if (slot === "r") {
+        // Sanctuary Heal & Holy Pillar
+        sfx.heal();
+        this.vfx.play("heal_field", p.x, p.y);
+        this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.6);
+        const healAmt = Math.round(stats.maxHp * (0.35 + 0.1 * lv));
+        p.hp = Math.min(stats.maxHp, p.hp + healAmt);
+        this.fx.addText(p.x, p.y - 24, `+${healAmt} HP`, "#7cff8b", true);
+        this.damageArea(p.x, p.y, 68, Math.round(stats.atk * 2.1), { knock: 30 });
+      } else if (slot === "dash") {
+        sfx.charge();
+        p.dashT = 0.2;
+        p.dashVx = Math.cos(ang) * 280;
+        p.dashVy = Math.sin(ang) * 280;
+        p.invulnT = 0.35;
+        this.fx.spawn(FX_LIB.heavyCleave, { x: p.x, y: p.y, flip: Math.cos(ang) < 0 }, 0.9);
+        this.damageArea(p.x + Math.cos(ang) * 26, p.y + Math.sin(ang) * 26, 42, Math.round(stats.atk * 1.35), { stun: 0.9, knock: 28 });
+      }
+      return;
+    }
+
+    // ---- ALCHEMIST SKILLS ----
+    if (p.classId === "alchemist") {
+      if (slot === "basic") {
+        sfx.poison();
+        this.projectiles.push({
+          from: "player", x: p.x, y: p.y - 8,
+          vx: Math.cos(ang) * 175, vy: Math.sin(ang) * 175,
+          r: 5, life: 0.95, dmg: stats.atk, color: "#68f058", core: "#e8ffd4",
+          poison: Math.round(stats.atk * 0.4),
+          fxHit: FX_LIB.hitSpark, hitPal: ["#143010", "#348a20", "#82f040", "#ecffd0"],
+        });
+      } else if (slot === "q") {
+        // Poison Bomb
+        sfx.bubbles();
+        const dist = Math.min(130, Math.hypot(aimX - p.x, aimY - p.y));
+        const tx = p.x + Math.cos(ang) * dist;
+        const ty = p.y + Math.sin(ang) * dist;
+        this.fx.spawn(FX_LIB.acidSplash, { x: tx, y: ty }, 1.3);
+        this.fx.spawn(FX_LIB.poisonCloud, { x: tx, y: ty, spread: 0.85 }, 3.4);
+        this.hazards.push({
+          from: "player", x: tx, y: ty, r: 58, life: 3.4, tick: 0,
+          dmg: Math.round(stats.atk * 0.72), slow: true,
+        });
+      } else if (slot === "e") {
+        // Barrel Explosion + Fire Ring
+        sfx.barrel();
+        const dist = Math.min(110, Math.hypot(aimX - p.x, aimY - p.y));
+        const tx = p.x + Math.cos(ang) * dist;
+        const ty = p.y + Math.sin(ang) * dist;
+        this.fx.spawn(FX_LIB.barrelExplosion, { x: tx, y: ty }, 1.6);
+        this.fx.spawn(FX_LIB.fireRing, { x: tx, y: ty }, 1.4);
+        this.damageArea(tx, ty, 64, Math.round(stats.atk * 2.4), { burn: Math.round(stats.atk * 0.5), knock: 30 });
+        this.addShake(0.24, 3);
+      } else if (slot === "r") {
+        // Elixir Bloom (Heal HP + MP + Haste)
+        sfx.elixir();
+        this.fx.spawn(FX_LIB.healingBloom, { x: p.x, y: p.y }, 1.5);
+        this.fx.spawn(FX_LIB.manaBurst, { x: p.x, y: p.y }, 1.2);
+        const hAmt = Math.round(stats.maxHp * (0.25 + 0.1 * lv));
+        const mAmt = Math.round(stats.maxMp * (0.25 + 0.1 * lv));
+        p.hp = Math.min(stats.maxHp, p.hp + hAmt);
+        p.mp = Math.min(stats.maxMp, p.mp + mAmt);
+        p.hasteT = 4.5;
+        this.fx.addText(p.x, p.y - 24, `+${hAmt} HP HASTE!`, "#88ff99", true);
+      } else if (slot === "dash") {
+        sfx.smoke();
+        this.fx.spawn(FX_LIB.smokeBomb, { x: p.x, y: p.y }, 1.3);
+        p.dashT = 0.22;
+        p.dashVx = Math.cos(ang) * 290;
+        p.dashVy = Math.sin(ang) * 290;
+        p.invulnT = 0.5;
+        // Confuse/blind nearby enemies briefly
+        this.damageArea(p.x, p.y, 46, Math.round(stats.atk * 0.6), { stun: 1.0 });
+      }
+    }
+  }
+
+  usePotion(kind) {
+    if (this.state !== "playing") return;
+    const p = this.player;
+    const stats = this.getDerivedStats();
+    if (kind === "hp") {
+      if (p.hpPotions <= 0 || p.hp >= stats.maxHp) return;
+      p.hpPotions--;
+      const heal = Math.round(stats.maxHp * 0.45);
+      p.hp = Math.min(stats.maxHp, p.hp + heal);
+      sfx.potion();
+      this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#4a0812", "#b81d38", "#ff687c", "#ffffff"] }, 0.8);
+      this.fx.addText(p.x, p.y - 22, `+${heal} HP`, "#ff6b7a");
+    } else {
+      if (p.mpPotions <= 0 || p.mp >= stats.maxMp) return;
+      p.mpPotions--;
+      const mana = Math.round(stats.maxMp * 0.5);
+      p.mp = Math.min(stats.maxMp, p.mp + mana);
+      sfx.potion();
+      this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#081e4a", "#1c62d8", "#6cc4ff", "#ffffff"] }, 0.8);
+      this.fx.addText(p.x, p.y - 22, `+${mana} MP`, "#6bc2ff");
+    }
+    this.pushHud(true);
+  }
+
+  damageEnemy(e, rawDmg, opts = {}) {
+    if (!e || e.hp <= 0) return;
+    if (e.dormant) {
+      const now = performance.now();
+      if (now - (this.dormantMsgAt || 0) > 1200) {
+        this.dormantMsgAt = now;
+        this.fx.addText(e.x, e.y - 34, "NÓI CHUYỆN TRƯỚC (F)", "#c8b6ff");
+      }
+      return;
+    }
+    const stats = this.getDerivedStats();
+    const isCrit = Math.random() * 100 < stats.crit;
+    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * (isCrit ? 1.75 : 1)));
+    e.hp -= dmg;
+    e.flashT = 0.1;
+    e.alerted = true;
+
+    sfx.hit(isCrit);
+    if (isCrit) {
+      this.fx.spawn(FX_LIB.critHit, { x: e.x, y: e.y - 10 }, 0.45);
+      this.fx.addText(e.x, e.y - 22, `CRIT ${dmg}!`, "#ffd94a", true);
+      this.hitStop = Math.max(this.hitStop, 0.035);
+    } else {
+      this.fx.addText(e.x, e.y - 18, `${dmg}`, "#ffffff", false);
+    }
+
+    if (opts.stun && !e.boss) e.stunT = Math.max(e.stunT, opts.stun);
+    else if (opts.stun && e.boss) e.stunT = Math.max(e.stunT, opts.stun * 0.35);
+
+    if (opts.freeze) e.freezeT = Math.max(e.freezeT, opts.freeze);
+    if (opts.burn) {
+      e.burnT = 3.0;
+      e.burnDmg = Math.max(e.burnDmg, opts.burn);
+    }
+    if (opts.poison) {
+      e.poisonT = 3.5;
+      e.poisonDmg = Math.max(e.poisonDmg, opts.poison);
+    }
+    if (opts.knock) {
+      const ang = Math.atan2(e.y - this.player.y, e.x - this.player.x);
+      const k = e.boss ? opts.knock * 0.25 : opts.knock;
+      if (this.canEnemyStand(e, e.x + Math.cos(ang) * k, e.y + Math.sin(ang) * k)) {
+        e.x += Math.cos(ang) * k;
+        e.y += Math.sin(ang) * k;
+      }
+    }
+
+    if (e.boss && !e.enraged && e.hp > 0 && e.hp < e.maxHp * 0.5) this.enrageBoss(e);
+
+    if (e.hp <= 0) {
+      this.onEnemyKilled(e);
+    }
+  }
+
+  // Bosses below 50% HP: damage, move speed and attack speed go from ×3 to ×5
+  enrageBoss(e) {
+    e.preEnrage = { atk: e.atk, spd: e.spd, cd: e.cd };
+    e.enraged = true;
+    const k = DIFF.bossEnrageMul / DIFF.bossMul;
+    e.atk = Math.round(e.atk * k);
+    e.spd *= k;
+    e.cd /= k;
+    sfx.bossRoar();
+    this.addShake(0.4, 3);
+    this.fx.addText(e.x, e.y - 40, "NỔI ĐIÊN!", "#ff3b4a", true);
+    this.ui.toast?.(`${e.name} nổi điên! Sức mạnh tăng vọt!`, "#ff5252");
+  }
+
+  damageArea(cx, cy, r, dmg, opts = {}) {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (Math.hypot(e.x - cx, e.y - cy) <= r + (e.boss ? 12 : 6)) {
+        this.damageEnemy(e, dmg, opts);
+      }
+    }
+  }
+
+  damageArc(cx, cy, aimAng, r, arcHalfWidth, dmg, opts = {}) {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      const dx = e.x - cx, dy = e.y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > r + (e.boss ? 12 : 6)) continue;
+      let diff = Math.atan2(dy, dx) - aimAng;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) <= arcHalfWidth || d < 14) {
+        this.damageEnemy(e, dmg, opts);
+      }
+    }
+  }
+
+  onEnemyKilled(e) {
+    this.player.kills++;
+    this.gainExp(e.exp);
+
+    if (e.boss) {
+      sfx.bossRoar();
+      this.addShake(0.5, 4);
+      this.fx.spawn(FX_LIB.smallExplosion, { x: e.x, y: e.y }, 1.8);
+      this.fx.spawn(FX_LIB.dissolveBurn, { x: e.x, y: e.y }, 1.5);
+      this.fx.addText(e.x, e.y - 30, "BOSS DEFEATED!", "#ffd94a", true);
+      music.play("dungeon");
+
+      // Boss Loot explosion!
+      this.dropGold(e.x - 10, e.y + 4, 45 + this.floor.floorNum * 25);
+      this.dropGold(e.x + 10, e.y + 4, 45 + this.floor.floorNum * 25);
+      this.dropPotion(e.x, e.y + 8, "hp");
+      this.dropPotion(e.x + 8, e.y + 8, "mp");
+      const bossGear = Math.max(1, Math.round(2 * DIFF.gearDropMul));
+      for (let i = 0; i < bossGear; i++) this.dropGear(e.x - 14 + i * 28, e.y - 2, "boss");
+
+      // Unlock the floor's portal(s)
+      if (this.floor.portal && !this.floor.portal.active) {
+        this.activatePortal(this.floor.portal);
+        if (this.floor.portal2) this.activatePortal(this.floor.portal2);
+        const kind = this.floor.portal.kind;
+        if (kind === "end") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng vàng: kết thúc · Cổng tím: Hang Ma Khẩu`, "#ffd94a");
+        else if (kind === "camp") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng về lửa trại đã mở!`);
+        else this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng sang tầng tiếp theo đã mở!`);
+      }
+      if (e.kind === "boss_beast" && !this.meta.hellUnlocked) {
+        this.meta.hellUnlocked = true;
+        this.saveMeta();
+        this.ui.toast?.("Đã mở độ khó ĐỊA NGỤC! Chọn ở cổng lửa trại.", "#ff5252");
+      }
+      this.saveGame();
+    } else {
+      this.fx.spawn(FX_LIB.poof, { x: e.x, y: e.y }, 0.8);
+      if (Math.random() < (e.elite ? 1.0 : 0.72)) {
+        this.dropGold(e.x, e.y, (e.elite ? 24 : 6) + ((Math.random() * 8 * Math.max(1, this.floor.floorNum)) | 0));
+      }
+      if (Math.random() < (e.elite ? 0.8 : 0.22)) {
+        this.dropPotion(e.x + 6, e.y + 3, Math.random() < 0.62 ? "hp" : "mp");
+      }
+      if (Math.random() < (e.elite ? 1 : 0.24) * DIFF.gearDropMul) {
+        this.dropGear(e.x - 5, e.y + 2, e.elite ? "elite" : "mob");
+      }
+    }
+
+    const idx = this.enemies.indexOf(e);
+    if (idx !== -1) this.enemies.splice(idx, 1);
+  }
+
+  gainExp(amount) {
+    const p = this.player;
+    p.exp += amount;
+    this.fx.addText(p.x, p.y - 24, `+${amount} EXP`, "#b89eff");
+    while (p.exp >= p.nextExp) {
+      p.exp -= p.nextExp;
+      p.level++;
+      p.nextExp = Math.round(50 * Math.pow(1.42, p.level - 1));
+      p.statPoints += 3;
+      p.skillPoints = (p.skillPoints || 0) + 1;
+      const stats = this.getDerivedStats();
+      p.hp = stats.maxHp;
+      p.mp = stats.maxMp;
+      sfx.levelUp();
+      this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.6);
+      this.fx.addText(p.x, p.y - 34, `LEVEL ${p.level}!`, "#ffd94a", true);
+      this.ui.toast?.(`Lên cấp ${p.level}! +3 điểm tiềm năng (bấm I) và +1 điểm kỹ năng (bấm K).`);
+      this.saveGame();
+    }
+    this.pushHud(true);
+  }
+
+  dropGold(x, y, amount) {
+    this.drops.push({ type: "gold", x, y, amount, bob: Math.random() * 6 });
+  }
+  dropPotion(x, y, kind) {
+    this.drops.push({ type: kind === "hp" ? "hp_pot" : "mp_pot", x, y, bob: Math.random() * 6 });
+  }
+  dropGear(x, y, source) {
+    const item = generateItem(Math.max(1, this.floor.floorNum), source, this.difficulty === "hell");
+    this.drops.push({ type: "gear", x, y, item, bob: Math.random() * 6 });
+  }
+
+  updateDrops(dt) {
+    const p = this.player;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      d.bob += dt * 4;
+      const dist = Math.hypot(d.x - p.x, d.y - p.y);
+      if (d.type !== "gear" && dist < 24) {
+        if (d.type === "gold") {
+          p.gold += d.amount;
+          sfx.coin();
+          this.fx.addText(p.x, p.y - 20, `+${d.amount}G`, "#ffd94a");
+        } else if (d.type === "hp_pot") {
+          p.hpPotions++;
+          sfx.coin();
+          this.fx.addText(p.x, p.y - 20, "+HP POT", "#ff6b7a");
+        } else if (d.type === "mp_pot") {
+          p.mpPotions++;
+          sfx.coin();
+          this.fx.addText(p.x, p.y - 20, "+MP POT", "#6bc2ff");
+        }
+        this.drops.splice(i, 1);
+      }
+    }
+  }
+
+  pickupNearestGear() {
+    const p = this.player;
+    let best = -1, bestDist = 30;
+    for (let i = 0; i < this.drops.length; i++) {
+      const d = this.drops[i];
+      if (d.type !== "gear") continue;
+      const dist = Math.hypot(d.x - p.x, d.y - p.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    if (best === -1) return false;
+    const drop = this.drops[best];
+    if (p.inventory.length >= 18) {
+      this.ui.toast?.("Túi đồ đã đầy (18/18)! Bấm I để mặc hoặc bán bớt đồ.");
+      return true;
+    }
+    p.inventory.push(drop.item);
+    sfx.loot(drop.item.rarity === "legendary");
+    this.fx.spawn(FX_LIB.collectBurst, { x: drop.x, y: drop.y }, 0.7);
+    this.ui.toast?.(`Nhặt được: ${itemLabel(drop.item)} (${drop.item.rarityName})`, drop.item.color);
+    this.drops.splice(best, 1);
+    this.pushHud(true);
+    this.saveGame();
+    return true;
+  }
+
+  interact() {
+    if (this.state !== "playing") return;
+    const p = this.player;
+
+    // 1. Gear pickup first
+    if (this.pickupNearestGear()) return;
+
+    // 2. Chests
+    for (const ch of this.floor.chests) {
+      if (!ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < 30) {
+        ch.opened = true;
+        sfx.loot(true);
+        this.fx.spawn(FX_LIB.chestOpen, { x: ch.x, y: ch.y }, 1.6);
+        this.dropGold(ch.x - 8, ch.y + 8, 25 + this.floor.floorNum * 15);
+        this.dropPotion(ch.x + 8, ch.y + 8, Math.random() < 0.5 ? "hp" : "mp");
+        if (Math.random() < DIFF.gearDropMul) this.dropGear(ch.x, ch.y + 10, "chest");
+        return;
+      }
+    }
+
+    // 3. Camp NPCs and bosses waiting to be talked to
+    const npc = this.nearestNpc();
+    if (npc) {
+      this.ui.openNpc?.(npc.id);
+      return;
+    }
+    const waiting = this.nearestDormantBoss();
+    if (waiting) {
+      this.talkToBoss(waiting);
+      return;
+    }
+
+    // Camp Altar / Merchant
+    if (this.floor.altar && Math.hypot(this.floor.altar.x - p.x, this.floor.altar.y - p.y) < 34) {
+      this.ui.toggleShop?.();
+      return;
+    }
+
+    // 4. Portals
+    for (const pt of [this.floor.portal, this.floor.portal2]) {
+      if (pt && pt.active && Math.hypot(pt.x - p.x, pt.y - p.y) < 34) {
+        this.usePortal(pt);
+        return;
+      }
+    }
+    if (this.floor.backPortal && Math.hypot(this.floor.backPortal.x - p.x, this.floor.backPortal.y - p.y) < 34) {
+      sfx.blink();
+      this.loadFloor(0);
+      this.ui.toast?.("Đã trở về Doanh Trại Lửa Trại");
+      return;
+    }
+  }
+
+  usePortal(pt) {
+    if (pt.kind === "end") {
+      this.endGame();
+      return;
+    }
+    if (this.floor.floorNum === 0) {
+      // Camp portal: pick a difficulty once Địa Ngục is unlocked
+      if (this.meta.hellUnlocked && this.ui.chooseDifficulty) this.ui.chooseDifficulty();
+      else this.enterDungeon("normal");
+      return;
+    }
+    sfx.holy();
+    this.loadFloor(pt.targetFloor);
+    this.ui.toast?.(pt.kind === "camp" ? "Đã trở về Doanh Trại Lửa Trại" : `Tiến vào ${this.floor.name}`);
+  }
+
+  enterDungeon(difficulty) {
+    this.difficulty = difficulty === "hell" && this.meta.hellUnlocked ? "hell" : "normal";
+    sfx.holy();
+    this.loadFloor(1);
+    this.ui.toast?.(`Tiến vào ${this.floor.name}`);
+  }
+
+  activatePortal(pt) {
+    pt.active = true;
+    const pal = pt.kind === "end" ? ["#3b2404", "#7c4c08", "#c88612", "#ffd23f", "#fff6b0", "#ffffff"]
+      : pt.kind === "lair" ? ["#1a0830", "#3a1260", "#6a24c8", "#9a4cff", "#e0c8ff", "#ffffff"] : null;
+    this.fx.addAmbient(FX_LIB.portal, pal ? { x: pt.x, y: pt.y + 8, palette: pal } : { x: pt.x, y: pt.y + 8 });
+  }
+
+  // Gold portal after Meshifto: victory screen, then back to camp keeping level and gear
+  endGame() {
+    const p = this.player;
+    this.state = "victory";
+    sfx.levelUp();
+    this.saveGame();
+    this.ui.onVictory?.({ time: p.playTime || 0, level: p.level, kills: p.kills, difficulty: this.difficulty });
+  }
+
+  finishVictory() {
+    this.state = "playing";
+    this.lastTime = performance.now();
+    this.loadFloor(0);
+    this.ui.toast?.("Trở về Doanh Trại Lửa Trại. Cấp và đồ được giữ nguyên.");
+  }
+
+  returnToCamp() {
+    if (this.state !== "playing" || this.floor.floorNum === 0) return;
+    sfx.blink();
+    this.loadFloor(0);
+    this.ui.toast?.("Dịch chuyển về Doanh Trại Lửa Trại (HP/MP sẽ hồi phục quanh lửa).");
+  }
+
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.life -= dt;
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      if (pr.attachFx) {
+        pr.attachFx.options.x = pr.x;
+        pr.attachFx.options.y = pr.y;
+      }
+
+      let remove = pr.life <= 0 || !isWalkable(this.floor, pr.x, pr.y + 6, 2);
+
+      if (!remove && pr.from === "player") {
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - pr.x, (e.y - 8) - pr.y) <= pr.r + (e.boss ? 12 : 7)) {
+            if (pr.explodeR) {
+              sfx.fireball();
+              this.fx.spawn(FX_LIB.smallExplosion, { x: pr.x, y: pr.y + 6 }, 1.2);
+              this.damageArea(pr.x, pr.y + 6, pr.explodeR, pr.dmg, { burn: pr.burn, knock: 16 });
+              this.addShake(0.18, 2);
+            } else {
+              if (pr.fxHit) this.fx.spawn(pr.fxHit, { x: pr.x, y: pr.y, palette: pr.hitPal }, 0.4);
+              this.damageEnemy(e, pr.dmg, { poison: pr.poison, knock: 8 });
+            }
+            remove = true;
+            break;
+          }
+        }
+      } else if (!remove && pr.from === "enemy") {
+        const p = this.player;
+        if (Math.hypot(p.x - pr.x, (p.y - 8) - pr.y) <= pr.r + 6) {
+          this.damagePlayer(pr.dmg);
+          remove = true;
+        }
+      }
+
+      if (remove) {
+        if (pr.attachFx) pr.attachFx.stop();
+        if (pr.explodeR && pr.life <= 0) {
+          this.fx.spawn(FX_LIB.smallExplosion, { x: pr.x, y: pr.y + 6 }, 1.1);
+          this.damageArea(pr.x, pr.y + 6, pr.explodeR, pr.dmg, { burn: pr.burn });
+        }
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  updateHazards(dt) {
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.life -= dt;
+      h.tick -= dt;
+      if (h.tick <= 0) {
+        h.tick = 0.55;
+        if (h.from === "player") {
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
+              this.damageEnemy(e, h.dmg, { poison: h.dmg * 0.5 });
+              if (h.slow) e.freezeT = Math.max(e.freezeT, 0.7);
+            }
+          }
+        }
+      }
+      if (h.life <= 0) this.hazards.splice(i, 1);
+    }
+  }
+
+  updatePendingStrikes(dt) {
+    for (let i = this.pendingStrikes.length - 1; i >= 0; i--) {
+      const st = this.pendingStrikes[i];
+      st.t -= dt;
+      if (st.t <= 0) {
+        if (st.sound === "fireball") sfx.fireball();
+        else if (st.sound === "lightning") sfx.lightning();
+        if (st.shake) this.addShake(0.22, st.shake);
+        if (st.fromEnemy) {
+          if (Math.hypot(this.player.x - st.x, this.player.y - st.y) <= st.r) {
+            this.damagePlayer(st.dmg);
+          }
+        } else {
+          this.damageArea(st.x, st.y, st.r, st.dmg, { burn: st.burn, stun: st.stun, knock: 20 });
+        }
+        this.pendingStrikes.splice(i, 1);
+      }
+    }
+  }
+
+  updateEnemies(dt) {
+    const p = this.player;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.flashT > 0) e.flashT -= dt;
+      if (e.swingT > 0) e.swingT -= dt;
+      if (e.freezeT > 0) e.freezeT -= dt;
+      if (e.stunT > 0) e.stunT -= dt;
+      if (e.cdTimer > 0) e.cdTimer -= dt;
+
+      // DOT ticks (Burn / Poison)
+      if (e.burnT > 0) {
+        const prev = Math.floor(e.burnT * 2);
+        e.burnT -= dt;
+        if (Math.floor(e.burnT * 2) !== prev) this.damageEnemy(e, e.burnDmg);
+        if (e.hp <= 0) continue;
+      }
+      if (e.poisonT > 0) {
+        const prev = Math.floor(e.poisonT * 2);
+        e.poisonT -= dt;
+        if (Math.floor(e.poisonT * 2) !== prev) this.damageEnemy(e, e.poisonDmg);
+        if (e.hp <= 0) continue;
+      }
+
+      // Bosses wait in their room until the player talks to them
+      if (e.dormant) continue;
+      // Leaving the boss room for a few seconds sends the boss home at full health
+      if (e.room) {
+        const r = e.room;
+        const inRoom = p.x > r.x * TILE && p.x < (r.x + r.w) * TILE && p.y > r.y * TILE && p.y < (r.y + r.h) * TILE;
+        e.outT = inRoom ? 0 : e.outT + dt;
+        if (e.outT > 2.5) {
+          this.resetBoss(e);
+          continue;
+        }
+      }
+
+      const dist = Math.hypot(p.x - e.x, p.y - e.y);
+      if (dist < (e.boss ? 210 : 175)) e.alerted = true;
+      if (!e.alerted || e.stunT > 0) continue;
+
+      if (e.boss && !this.bossAnnounced && dist < 190) {
+        this.bossAnnounced = true;
+        sfx.bossRoar();
+        this.ui.toast?.(`CHÚA TỂ XUẤT HIỆN: ${e.name}!`, "#ff5252");
+      }
+
+      const spdMul = e.freezeT > 0 ? 0.38 : 1.0;
+      const dx = p.x - e.x, dy = p.y - e.y;
+      e.flip = dx < 0;
+
+      if (e.pounceT > 0) {
+        e.pounceT -= dt;
+        if (this.canEnemyStand(e, e.x + e.pvx * dt, e.y)) e.x += e.pvx * dt;
+        if (this.canEnemyStand(e, e.x, e.y + e.pvy * dt)) e.y += e.pvy * dt;
+        if (!e.pounceHit && Math.hypot(p.x - e.x, p.y - e.y) < 30) {
+          e.pounceHit = true;
+          this.addShake(0.25, 4);
+          this.damagePlayer(Math.round(e.atk * 1.4));
+        }
+        continue;
+      }
+
+      // Boss special attacks
+      if (e.boss) {
+        e.bossSkillCd -= dt;
+        if (e.bossSkillCd <= 0) {
+          e.bossSkillCd = e.hp < e.maxHp * 0.5 ? 2.8 : 4.0;
+          this.triggerBossSkill(e);
+        }
+      }
+
+      if (dist > e.range) {
+        const vx = (dx / dist) * e.spd * spdMul * dt;
+        const vy = (dy / dist) * e.spd * spdMul * dt;
+        if (this.canEnemyStand(e, e.x + vx, e.y)) e.x += vx;
+        if (this.canEnemyStand(e, e.x, e.y + vy)) e.y += vy;
+      } else if (e.cdTimer <= 0) {
+        e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
+        e.swingT = e.swingDur = 0.4;
+        if (e.ranged) {
+          const ang = Math.atan2(dy, dx);
+          this.projectiles.push({
+            from: "enemy", x: e.x, y: e.y - 8,
+            vx: Math.cos(ang) * 115, vy: Math.sin(ang) * 115,
+            r: 4, life: 1.5, dmg: e.atk, color: e.projCol, core: "#ffffff",
+          });
+        } else {
+          this.fx.spawn(FX_LIB.hitSpark, { x: p.x, y: p.y - 8, palette: ["#4a0810", "#a6182a", "#ff4a5e", "#ffffff"] }, 0.35);
+          this.damagePlayer(e.atk);
+        }
+      }
+    }
+  }
+
+  // Walkable, and for a boss also inside its own room
+  canEnemyStand(e, x, y) {
+    if (!isWalkable(this.floor, x, y, 6)) return false;
+    const r = e.room;
+    return !r || (x > (r.x + 1) * TILE && x < (r.x + r.w - 1) * TILE && y > (r.y + 1.5) * TILE && y < (r.y + r.h - 0.5) * TILE);
+  }
+
+  // The player left the boss room: the boss goes home, heals fully and waits to be talked to again
+  resetBoss(e) {
+    if (e.enraged && e.preEnrage) Object.assign(e, e.preEnrage);
+    e.enraged = false;
+    e.x = e.homeX;
+    e.y = e.homeY;
+    e.hp = e.maxHp;
+    e.dormant = true;
+    e.alerted = false;
+    e.outT = 0;
+    e.pounceT = 0;
+    e.burnT = e.poisonT = e.freezeT = e.stunT = 0;
+    e.bossSkillCd = 3.0;
+    this.bossAnnounced = false;
+    music.play("dungeon");
+    this.ui.toast?.(`${e.name} trở về chỗ và hồi đầy máu.`, "#c8b6ff");
+  }
+
+  nearestNpc(range = 34) {
+    const p = this.player;
+    return (this.floor.npcs || []).find((n) => Math.hypot(n.x - p.x, n.y - p.y) < range) || null;
+  }
+
+  nearestDormantBoss(range = 70) {
+    const p = this.player;
+    return this.enemies.find((e) => e.dormant && Math.hypot(e.x - p.x, e.y - p.y) < range) || null;
+  }
+
+  // Left click on an NPC or a waiting boss talks to it instead of attacking
+  tryClickInteract() {
+    if (this.state !== "playing" || !this.player) return false;
+    const p = this.player;
+    const wx = this.camX + this.mouse.x, wy = this.camY + this.mouse.y;
+    for (const n of this.floor.npcs || []) {
+      if (Math.abs(wx - n.x) < 13 && wy > n.y - 30 && wy < n.y + 3) {
+        if (Math.hypot(n.x - p.x, n.y - p.y) < 60) this.ui.openNpc?.(n.id);
+        else this.ui.toast?.(`Lại gần ${n.name} để nói chuyện.`);
+        return true;
+      }
+    }
+    for (const e of this.enemies) {
+      if (!e.dormant) continue;
+      const spr = MONSTER_SPRITES[e.sprite];
+      const f = Array.isArray(spr) ? spr[0] : spr;
+      if (Math.abs(wx - e.x) < (f ? f.w / 2 : 20) && wy > e.y - (f ? f.h + 6 : 50) && wy < e.y + 4) {
+        if (Math.hypot(e.x - p.x, e.y - p.y) < 110) this.talkToBoss(e);
+        else this.ui.toast?.(`Lại gần ${e.name} để nói chuyện.`);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  talkToBoss(e) {
+    if (!e || !e.dormant || this.state !== "playing") return;
+    this.state = "dialog";
+    this.talkTarget = e;
+    this.mouse.down = false;
+    this.ui.setPrompt?.("");
+    this.ui.showDialog?.({ name: e.name, lines: BOSS_LINES[e.kind] || ["..."], sprite: e.sprite });
+  }
+
+  startBossFight() {
+    const e = this.talkTarget;
+    this.talkTarget = null;
+    this.state = "playing";
+    this.lastTime = performance.now();
+    if (!e) return;
+    e.dormant = false;
+    e.alerted = true;
+    e.outT = 0;
+    e.bossSkillCd = 2.0;
+    this.addShake(0.4, 3);
+    music.play("boss");
+  }
+
+  triggerBossSkill(e) {
+    const p = this.player;
+    const tx = p.x, ty = p.y;
+    e.swingT = e.swingDur = 0.5;
+    if (e.kind === "boss_vaelgor") {
+      sfx.bossRoar();
+      this.fx.spawn(FX_LIB.hexSigil, { x: tx, y: ty }, 1.2);
+      this.fx.addTelegraph(tx, ty, 44, 0.85, "#ff3858");
+      setTimeout(() => {
+        if (this.state === "playing") this.fx.spawn(FX_LIB.darkExplosion, { x: tx, y: ty }, 1.3);
+      }, 650);
+      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 44, dmg: Math.round(e.atk * 1.65), shake: 3, sound: "fireball" });
+    } else if (e.kind === "boss_malakor") {
+      sfx.ice();
+      this.fx.addTelegraph(tx, ty, 46, 0.85, "#48d8ff");
+      this.fx.spawn(FX_LIB.iceSpikes, { x: tx, y: ty }, 1.3);
+      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 46, dmg: Math.round(e.atk * 1.6), shake: 2.5, sound: "ice" });
+      if (this.enemies.length < 5) {
+        this.fx.spawn(FX_LIB.poof, { x: e.x - 24, y: e.y }, 0.7);
+        const def = MONSTER_DEFS.skeleton;
+        this.enemies.push({
+          kind: "skeleton", name: def.name, sprite: "skeleton",
+          x: e.x - 24, y: e.y, hp: 55 * DIFF.mobHp, maxHp: 55 * DIFF.mobHp, atk: 12 * DIFF.mobAtk, spd: 44, range: 18, cd: 1.1,
+          cdTimer: 0.4, exp: 15, ranged: false, flashT: 0, freezeT: 0, stunT: 0, burnT: 0, burnDmg: 0, poisonT: 0, poisonDmg: 0, alerted: true,
+        });
+      }
+    } else if (e.kind === "boss_meshifto") {
+      e.skillStep = (e.skillStep || 0) + 1;
+      if (e.skillStep % 2 === 1) {
+        // Lightning from the eyes: a fan of fast bolts
+        sfx.lightning();
+        const base = Math.atan2(ty - (e.y - 20), tx - e.x);
+        for (let i = -2; i <= 2; i++) {
+          const ang = base + i * 0.16;
+          this.projectiles.push({
+            from: "enemy", x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210, vy: Math.sin(ang) * 210,
+            r: 4, life: 1.6, dmg: Math.round(e.atk * 0.8), color: "#9fdcff", core: "#ffffff",
+          });
+        }
+      } else {
+        // Poison ring spreading out from the demon
+        sfx.bubbles();
+        this.vfx.play("venom_pool", e.x, e.y);
+        this.fx.addTelegraph(e.x, e.y, 96, 0.8, "#5cff3a");
+        this.pendingStrikes.push({ t: 0.8, fromEnemy: true, x: e.x, y: e.y, r: 96, dmg: Math.round(e.atk * 1.4), shake: 2.5 });
+      }
+      // Below 50% HP: calls two Hellknights every third cast
+      if (e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 40) {
+        const def = MONSTER_DEFS.hellknight;
+        for (const dx of [-30, 30]) {
+          this.fx.spawn(FX_LIB.poof, { x: e.x + dx, y: e.y + 10 }, 0.7);
+          this.enemies.push({
+            kind: "hellknight", name: def.name, sprite: "hellknight", x: e.x + dx, y: e.y + 10,
+            hp: def.hp * DIFF.mobHp * 2, maxHp: def.hp * DIFF.mobHp * 2, atk: def.atk * DIFF.mobAtk * 2, spd: def.spd, range: def.range,
+            cd: def.cd, cdTimer: 0.5, exp: def.exp, ranged: false, flashT: 0, freezeT: 0, stunT: 0, burnT: 0, burnDmg: 0,
+            poisonT: 0, poisonDmg: 0, alerted: true,
+          });
+        }
+      }
+    } else if (e.kind === "boss_beast") {
+      e.skillStep = (e.skillStep || 0) + 1;
+      if (e.skillStep % 2 === 1) {
+        // Black-fire breath from the three heads
+        sfx.fireball();
+        const base = Math.atan2(ty - (e.y - 18), tx - e.x);
+        for (let i = 0; i < 9; i++) {
+          const ang = base + (i - 4) * 0.11;
+          this.projectiles.push({
+            from: "enemy", x: e.x + Math.cos(base) * 14, y: e.y - 18 + ((i % 3) - 1) * 8,
+            vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165, r: 4, life: 1.3,
+            dmg: Math.round(e.atk * 0.6), color: "#9a4cff", core: "#f0d8ff",
+          });
+        }
+      } else {
+        // Pounce at the player
+        sfx.bossRoar();
+        const d = Math.hypot(tx - e.x, ty - e.y) || 1;
+        e.pounceT = 0.38;
+        e.pounceHit = false;
+        e.pvx = ((tx - e.x) / d) * 330;
+        e.pvy = ((ty - e.y) / d) * 330;
+        this.fx.addTelegraph(tx, ty, 30, 0.38, "#9a4cff");
+      }
+    } else {
+      // Ignis Demon Lord: Flame Pillar + Thunderclap
+      sfx.bossRoar();
+      this.fx.addTelegraph(tx, ty, 52, 0.9, "#ff7a22");
+      setTimeout(() => {
+        if (this.state === "playing") this.fx.spawn(FX_LIB.flamePillar, { x: tx, y: ty }, 1.6);
+      }, 600);
+      this.pendingStrikes.push({ t: 0.9, fromEnemy: true, x: tx, y: ty, r: 52, dmg: Math.round(e.atk * 1.8), shake: 4, sound: "fireball" });
+    }
+  }
+
+  damagePlayer(rawDmg) {
+    const p = this.player;
+    if (p.invulnT > 0 || this.state !== "playing") return;
+    const stats = this.getDerivedStats();
+    let dmg = Math.max(1, rawDmg - Math.floor(stats.def * 0.65));
+    if (p.shieldT > 0) {
+      dmg = Math.max(1, Math.round(dmg * 0.5));
+      this.fx.addText(p.x, p.y - 22, `BLOCK ${dmg}`, "#ffd94a");
+    } else {
+      this.fx.addText(p.x, p.y - 22, `-${dmg}`, "#ff4252");
+    }
+    p.hp -= dmg;
+    p.flashT = 0.14;
+    p.invulnT = 0.25;
+    sfx.hurt();
+    this.addShake(0.15, 2);
+
+    if (p.hp <= 0) {
+      p.hp = 0;
+      this.state = "dead";
+      this.pushHud(true);
+      this.ui.onDeath?.();
+    }
+  }
+
+  reviveAtCamp() {
+    if (!this.player) return;
+    const stats = this.getDerivedStats();
+    this.player.hp = stats.maxHp;
+    this.player.mp = stats.maxMp;
+    this.state = "playing";
+    this.loadFloor(0);
+    this.ui.toast?.("Hồi sinh tại Doanh Trại Lửa Trại!");
+  }
+
+  addShake(dur, amp) {
+    this.shakeT = Math.max(this.shakeT, dur);
+    this.shakeAmp = Math.max(this.shakeAmp, amp);
+  }
+
+  allocateStat(stat) {
+    const p = this.player;
+    if (!p || p.statPoints <= 0) return;
+    p[stat]++;
+    p.statPoints--;
+    const stats = this.getDerivedStats();
+    p.hp = Math.min(stats.maxHp, p.hp + 9);
+    p.mp = Math.min(stats.maxMp, p.mp + 6);
+    sfx.coin();
+    this.pushHud(true);
+  }
+
+  equipItem(uid, target) {
+    const p = this.player;
+    const idx = p.inventory.findIndex((i) => i.uid === uid);
+    if (idx === -1) return;
+    const item = p.inventory[idx];
+    // Relics fill the first empty relic slot (two slots); otherwise the chosen one
+    let slot = item.slot;
+    if (slot === "relic") slot = target || (!p.equipped.relic ? "relic" : !p.equipped.relic2 ? "relic2" : "relic");
+    const old = p.equipped[slot];
+    p.equipped[slot] = item;
+    p.inventory.splice(idx, 1);
+    if (old) p.inventory.push(old);
+    const stats = this.getDerivedStats();
+    p.hp = Math.min(stats.maxHp, p.hp);
+    p.mp = Math.min(stats.maxMp, p.mp);
+    sfx.loot(false);
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  // Gear is sold only to the merchant in camp
+  sellItem(uid) {
+    const p = this.player;
+    if (this.floor.floorNum !== 0) return;
+    const idx = p.inventory.findIndex((i) => i.uid === uid);
+    if (idx === -1) return;
+    const item = p.inventory[idx];
+    p.gold += item.price;
+    p.inventory.splice(idx, 1);
+    sfx.coin();
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  // Break an item in the bag down into upgrade dust
+  salvageItem(uid) {
+    const p = this.player;
+    const idx = p.inventory.findIndex((i) => i.uid === uid);
+    if (idx === -1) return;
+    const item = p.inventory[idx];
+    const dust = salvageDust(item);
+    p.inventory.splice(idx, 1);
+    p.dust = (p.dust || 0) + dust;
+    sfx.coin();
+    this.ui.toast?.(`Phân giải ${itemLabel(item)}: +${dust} Bột trang bị`, "#c8b6ff");
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  // Blacksmith: +1 … +10. A failed try only costs the dust; the level stays.
+  upgradeItem(uid) {
+    const p = this.player;
+    if (this.floor.floorNum !== 0) return null;
+    const item = p.inventory.find((i) => i.uid === uid) || Object.values(p.equipped).find((i) => i && i.uid === uid);
+    if (!item) return null;
+    const lv = item.upLv || 0;
+    if (lv >= UP_MAX) return { ok: false, reason: "max" };
+    const cost = upgradeCost(lv);
+    if ((p.dust || 0) < cost) {
+      this.ui.toast?.(`Không đủ Bột trang bị (cần ${cost}).`, "#ff8a8a");
+      return { ok: false, reason: "dust" };
+    }
+    p.dust -= cost;
+    item.upSpent = (item.upSpent || 0) + cost;
+    const ok = Math.random() < upgradeRate(lv);
+    if (ok) {
+      item.upLv = lv + 1;
+      if (item.slot === "relic" && !item.upStat) item.upStat = rollUpgradeStat();
+      sfx.upgradeOk();
+      this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 10, palette: ["#3b2404", "#c88612", "#ffd23f", "#ffffff"] }, 1);
+      this.ui.toast?.(`Nâng cấp thành công: ${itemLabel(item)}!`, "#ffd94a");
+    } else {
+      sfx.upgradeFail();
+      this.ui.toast?.(`Nâng cấp thất bại, mất ${cost} Bột. ${itemLabel(item)} giữ nguyên.`, "#ff8a8a");
+    }
+    const stats = this.getDerivedStats();
+    p.hp = Math.min(stats.maxHp, p.hp);
+    p.mp = Math.min(stats.maxMp, p.mp);
+    this.pushHud(true);
+    this.saveGame();
+    return { ok, cost, item };
+  }
+
+  // Potion buttons: Tắt → 20% → 30% → Tắt
+  cycleAutoPotion(kind) {
+    const p = this.player;
+    if (!p) return;
+    const key = kind === "hp" ? "autoHp" : "autoMp";
+    p[key] = p[key] === 0 ? 20 : p[key] === 20 ? 30 : 0;
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  buyShop(what) {
+    const p = this.player;
+    if (what === "hp_pot" && p.gold >= 25) {
+      p.gold -= 25; p.hpPotions++; sfx.coin();
+    } else if (what === "mp_pot" && p.gold >= 20) {
+      p.gold -= 20; p.mpPotions++; sfx.coin();
+    } else if (what === "sell_common") {
+      let earned = 0;
+      p.inventory = p.inventory.filter((it) => {
+        if (it.rarity === "common") { earned += it.price; return false; }
+        return true;
+      });
+      if (earned > 0) { p.gold += earned; sfx.coin(); this.ui.toast?.(`Đã bán đồ Thường thu được +${earned} Vàng!`); }
+    } else if (what === "gacha_gear" && p.gold >= DIFF.forgeCost) {
+      if (p.inventory.length >= 18) { this.ui.toast?.("Túi đồ đã đầy!"); return; }
+      p.gold -= DIFF.forgeCost;
+      const item = generateItem(Math.max(1, this.highestFloor), "chest");
+      p.inventory.push(item);
+      sfx.loot(item.rarity === "legendary");
+      this.ui.toast?.(`Rèn được: ${itemLabel(item)} (${item.rarityName})`, item.color);
+    }
+    this.pushHud(true);
+    this.saveGame();
+  }
+
+  updateNearbyPrompt() {
+    const p = this.player;
+    let prompt = "";
+    for (const d of this.drops) {
+      if (d.type === "gear" && Math.hypot(d.x - p.x, d.y - p.y) < 30) {
+        prompt = `[F] Nhặt ${itemLabel(d.item)} (${d.item.rarityName})`;
+        break;
+      }
+    }
+    if (!prompt) {
+      for (const ch of this.floor.chests) {
+        if (!ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) < 30) {
+          prompt = "[F] Mở Rương Báu";
+          break;
+        }
+      }
+    }
+    if (!prompt) {
+      const npc = this.nearestNpc();
+      if (npc) prompt = npc.id === "smith" ? "[F] Thợ Rèn — nâng cấp và rèn đồ" : "[F] Thương Nhân — mua bình, bán đồ";
+    }
+    if (!prompt) {
+      const waiting = this.nearestDormantBoss();
+      if (waiting) prompt = `[F] Nói chuyện với ${waiting.name}`;
+    }
+    if (!prompt && this.floor.altar && Math.hypot(this.floor.altar.x - p.x, this.floor.altar.y - p.y) < 34) {
+      prompt = "[F] Mở Bệ Rèn & Dược Sư";
+    }
+    for (const pt of [this.floor.portal, this.floor.portal2]) {
+      if (prompt || !pt || !pt.active || Math.hypot(pt.x - p.x, pt.y - p.y) >= 34) continue;
+      if (pt.kind === "end") prompt = "[F] Cổng Kết Thúc — hoàn thành game";
+      else if (pt.kind === "lair") prompt = "[F] Vào Hang Ma Khẩu";
+      else if (pt.kind === "camp") prompt = "[F] Về Doanh Trại Lửa Trại";
+      else if (this.floor.floorNum === 0) prompt = this.meta.hellUnlocked ? "[F] Vào Hầm Ngục (chọn độ khó)" : "[F] Vào Hầm Ngục";
+      else prompt = `[F] Bước vào Cổng → Tầng ${pt.targetFloor}`;
+    }
+    if (!prompt && this.floor.backPortal && Math.hypot(this.floor.backPortal.x - p.x, this.floor.backPortal.y - p.y) < 34) {
+      prompt = "[F] Quay về Doanh Trại Lửa Trại";
+    }
+    this.ui.setPrompt?.(prompt);
+  }
+
+  render() {
+    const sx = this.shakeT > 0 ? Math.round((Math.random() - 0.5) * 2 * this.shakeAmp) : 0;
+    const sy = this.shakeT > 0 ? Math.round((Math.random() - 0.5) * 2 * this.shakeAmp) : 0;
+
+    this.fx.beginFrame(this.camX + sx, this.camY + sy, this.floor.pixels, this.floor.w, this.floor.h);
+    this.fx.drawGroundTelegraphs();
+    this.fx.drawLayer("back");
+
+    const frame = this.fx.frame;
+    const paint = painterFor(frame);
+    paint.place(0, 0);
+    this.vfx.draw(frame, "ground");
+
+    // Draw Altar & Chests
+    if (this.floor.altar) {
+      drawCompiledSprite(frame, PROP_SPRITES.altar, this.floor.altar.x, this.floor.altar.y);
+    }
+    for (const ch of this.floor.chests) {
+      drawCompiledSprite(frame, ch.opened ? PROP_SPRITES.chest_open : PROP_SPRITES.chest_closed, ch.x, ch.y);
+    }
+
+    // Draw Drops + Diablo Rarity Beams!
+    for (const d of this.drops) {
+      const yOff = Math.round(Math.sin(d.bob) * 1.5);
+      paint.rect(d.x - 5, d.y - 1, 10, 2, hex("#08060c"), 0.6);
+      if (d.type === "gold") drawCompiledSprite(frame, DROP_ICONS["081_gold_coin"] || PROP_SPRITES.gold_coin, d.x, d.y + yOff);
+      else if (d.type === "hp_pot") drawCompiledSprite(frame, DROP_ICONS["031_red_health_potion"] || PROP_SPRITES.hp_pot, d.x, d.y + yOff);
+      else if (d.type === "mp_pot") drawCompiledSprite(frame, DROP_ICONS["032_blue_mana_potion"] || PROP_SPRITES.mp_pot, d.x, d.y + yOff);
+      else if (d.type === "gear") {
+        const rar = RARITIES[d.item.rarity];
+        const fancy = d.item.rarity === "legendary" || d.item.rarity === "rare";
+        if (fancy) {
+          // Rare & legendary: pulsing aura ring on the ground + sparkles drifting up
+          const auraCol = hex(rar.color);
+          const big = d.item.rarity === "legendary";
+          paint.glow(d.x, d.y - 1, big ? 16 : 12, auraCol, (0.55 + 0.25 * Math.sin(d.bob * 1.6)) * 0.5);
+          const rr = big ? 13 : 10;
+          const spin = d.bob * 0.35;
+          for (let a = 0; a < Math.PI * 2; a += big ? 0.3 : 0.4) {
+            paint.dot(d.x + Math.cos(a + spin) * rr, d.y - 1 + Math.sin(a + spin) * rr * 0.42, auraCol, 0.85);
+          }
+          const n = big ? 6 : 4;
+          for (let k = 0; k < n; k++) {
+            const ph = (d.bob * 0.22 + k / n) % 1;
+            paint.dot(d.x + Math.sin(k * 2.399 + d.x) * 7, d.y - 3 - ph * 24, k % 2 ? hex("#ffffff") : auraCol, 1 - ph);
+          }
+        }
+        if (rar.beam) {
+          const beamCol = hex(rar.color);
+          for (let h = 2; h < 34; h++) {
+            const a = (1 - h / 34) * 0.55;
+            paint.dot(d.x, d.y - h, beamCol, a);
+            if (fancy) {
+              paint.glow(d.x, d.y - h, 3, beamCol, a * 0.45);
+            }
+          }
+        }
+        drawCompiledSprite(frame, DROP_ICONS[d.item.icon] || PROP_SPRITES.gear_drop, d.x, d.y + yOff);
+      }
+    }
+
+    // Sort actors by Y for crisp 2.5D overlap
+    const actors = [
+      ...this.enemies.map((e) => ({ kind: "enemy", y: e.y, ref: e })),
+      { kind: "player", y: this.player.y, ref: this.player },
+      ...(this.floor.npcs || []).flatMap((n) => [{ kind: "npc", y: n.y, ref: n }, { kind: "prop", y: n.propY, ref: n }]),
+    ].sort((a, b) => a.y - b.y);
+
+    const nowTick = (performance.now() / 320) | 0;
+    for (const item of actors) {
+      if (item.kind === "npc" || item.kind === "prop") {
+        this.drawNpc(frame, paint, item);
+        continue;
+      }
+      if (item.kind === "player") {
+        const p = item.ref;
+        const spr = HERO_SPRITES[p.classId];
+        const moving = (this.keys.has("KeyW") || this.keys.has("KeyS") || this.keys.has("KeyA") || this.keys.has("KeyD") ||
+          this.keys.has("ArrowUp") || this.keys.has("ArrowDown") || this.keys.has("ArrowLeft") || this.keys.has("ArrowRight") ||
+          (this.pad.active && (this.pad.move.x || this.pad.move.y))) && p.dashT <= 0;
+        const animIdx = moving ? ((p.walkPhase * 0.6) | 0) & 1 : (nowTick & 1);
+        // Ground shadow
+        paint.rect(p.x - 7, p.y - 1, 14, 2, hex("#08060c"), 0.72);
+        drawCompiledSprite(frame, spr, p.x, p.y, {
+          flip: p.flip,
+          flash: p.flashT > 0,
+          alpha: p.dashT > 0 ? 0.6 : 1,
+          animIdx,
+        });
+        // Held weapon: the equipped weapon type, or the class's own weapon when nothing is equipped
+        const rig = HERO_RIG[p.classId];
+        const swingT = p.swingT > 0 ? 1 - p.swingT / 0.28 : 1;
+        drawHeldWeapon(frame, spr[animIdx], rig.hand, p.x, p.y, p.equipped.weapon?.wtype || rig.weapon, swingAngle(swingT), {
+          flip: p.flip,
+          alpha: p.dashT > 0 ? 0.6 : 1,
+          yOff: animIdx,
+        });
+        if (p.shieldT > 0) {
+          paint.glow(p.x, p.y - 14, 18, hex("#ffd94a"), 0.35);
+        }
+      } else {
+        const e = item.ref;
+        const spr = MONSTER_SPRITES[e.sprite];
+        const sprH = Array.isArray(spr) ? spr[0].h : spr.h;
+        const eAnim = (((performance.now() / (e.boss ? 360 : 280)) + e.x) | 0) & 1;
+        paint.rect(e.x - (e.boss ? 14 : 7), e.y - 1, e.boss ? 28 : 14, 2, hex("#08060c"), 0.78);
+        let tint = 0;
+        if (e.freezeT > 0) tint = hex("#6be0ff");
+        else if (e.poisonT > 0) tint = hex("#68f058");
+        else if (e.burnT > 0) tint = hex("#ff7722");
+
+        // Elite / Boss ground aura ring
+        if (e.elite || e.boss) {
+          const auraCol = hex(e.boss ? "#ff384c" : "#ffd94a");
+          const rad = e.boss ? 16 : 10;
+          for (let a = 0; a < Math.PI * 2; a += 0.35) {
+            paint.dot(e.x + Math.cos(a) * rad, e.y + Math.sin(a) * rad * 0.45, auraCol, 0.85);
+          }
+          paint.glow(e.x, e.y - sprH * 0.45, e.boss ? 22 : 14, auraCol, 0.25);
+        }
+
+        // Flying monsters hover above their shadow
+        const rig = MONSTER_RIG[e.sprite] || {};
+        const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
+
+        drawCompiledSprite(frame, spr, e.x, e.y - fly, {
+          flip: e.flip,
+          flash: e.flashT > 0,
+          tint,
+          animIdx: eAnim,
+        });
+
+        if (rig.weapon) {
+          const st = e.swingT > 0 ? 1 - e.swingT / (e.swingDur || 0.4) : 1;
+          let ang = rig.ang || 0;
+          if (rig.swing === "melee") ang += swingAngle(st);
+          else if (rig.swing === "cast" && e.swingT > 0) ang += 0.5 * Math.sin(Math.PI * st);
+          const floatY = rig.swing === "float" ? Math.round(Math.sin(performance.now() / 220 + e.x) * 1.2) : 0;
+          drawHeldWeapon(frame, spr[0], rig.hand, e.x, e.y - fly, rig.weapon, ang, {
+            flip: e.flip,
+            flash: e.flashT > 0,
+            tint,
+            yOff: eAnim * (rig.fly ? -1 : 1) + floatY,
+          });
+        }
+
+        if (!e.boss && e.hp < e.maxHp) {
+          const bw = 16;
+          const fill = Math.max(1, Math.round((e.hp / e.maxHp) * bw));
+          paint.rect(e.x - bw / 2 - 1, e.y - sprH - 4 - fly, bw + 2, 4, hex("#0c0912"));
+          paint.rect(e.x - bw / 2, e.y - sprH - 3 - fly, fill, 2, e.elite ? hex("#ffd94a") : hex("#e83038"));
+        }
+      }
+    }
+
+    // Draw pixel projectiles
+    for (const pr of this.projectiles) {
+      if (pr.attachFx) continue;
+      const col = hex(pr.color);
+      const core = hex(pr.core);
+      paint.rect(pr.x - 2, pr.y - 2, 4, 4, col);
+      paint.rect(pr.x - 1, pr.y - 1, 2, 2, core);
+      paint.glow(pr.x, pr.y, 9, col, 0.55);
+    }
+
+    this.vfx.draw(frame, "top");
+    this.drawFog(paint);
+
+    this.fx.drawLayer("front");
+    this.fx.drawFloaters();
+    this.fx.endFrame(this.ctx);
+
+    this.renderMinimap();
+  }
+
+  // Camp NPCs; the blacksmith strikes his anvil every 1.8 s
+  drawNpc(frame, paint, item) {
+    const n = item.ref;
+    if (item.kind === "prop") {
+      paint.rect(n.propX - 8, n.propY - 1, 16, 2, hex("#08060c"), 0.6);
+      drawCompiledSprite(frame, NPC_SPRITES[n.prop], n.propX, n.propY);
+      return;
+    }
+    const spr = NPC_SPRITES[n.id];
+    const animIdx = ((performance.now() / 420) | 0) & 1;
+    paint.rect(n.x - 7, n.y - 1, 14, 2, hex("#08060c"), 0.72);
+    drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
+    const rig = NPC_RIG[n.id];
+    if (!rig) return;
+    const cyc = (performance.now() / 1000) % 1.8;
+    if (cyc < 0.2) n.hitDone = false;
+    else if (!n.hitDone) {
+      n.hitDone = true;
+      const d = Math.hypot(n.x - this.player.x, n.y - this.player.y);
+      if (d < 160 && this.state === "playing") sfx.anvil(0.45 * (1 - d / 160));
+      this.fx.spawn(FX_LIB.hitSpark, { x: n.propX - 3, y: n.propY - 10, palette: ["#4a1a04", "#c85a10", "#ffb030", "#ffffff"] }, 0.3);
+    }
+    drawHeldWeapon(frame, spr[animIdx], rig.hand, n.x, n.y, rig.weapon, swingAngle(cyc < 0.42 ? cyc / 0.42 : 1), { yOff: animIdx });
+  }
+
+  renderMinimap() {
+    const mctx = this.minimapCtx;
+    const f = this.floor;
+    const mw = this.minimapCanvas.width;
+    const mh = this.minimapCanvas.height;
+    mctx.fillStyle = "#09070d";
+    mctx.fillRect(0, 0, mw, mh);
+
+    const sx = mw / f.cols;
+    const sy = mh / f.rows;
+    const roomAt = (wx, wy) => {
+      const tx = wx / TILE, ty = wy / TILE;
+      return f.rooms.find((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h);
+    };
+    if (!f.corridors) {
+      mctx.fillStyle = "#363148";
+      for (let y = 0; y < f.rows; y++) {
+        for (let x = 0; x < f.cols; x++) {
+          if (f.grid[y * f.cols + x] > 0) {
+            mctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
+          }
+        }
+      }
+    } else {
+      // Paths to unexplored rooms are dimmed; unexplored rooms show "?"
+      for (const c of f.corridors) {
+        mctx.fillStyle = f.rooms[c.a].seen && f.rooms[c.b].seen ? "#363148" : "#1d1826";
+        for (const t of c.tiles) {
+          mctx.fillRect((t % f.cols) * sx, ((t / f.cols) | 0) * sy, Math.ceil(sx), Math.ceil(sy));
+        }
+      }
+      const mark = { treasure: "#ffd94a", elite: "#ff9a3c", boss: "#ff2e4c" };
+      mctx.textAlign = "center";
+      mctx.textBaseline = "middle";
+      for (const r of f.rooms) {
+        const x = r.x * sx, y = r.y * sy, w = r.w * sx, h = r.h * sy;
+        if (r.seen) {
+          mctx.fillStyle = "#363148";
+          mctx.fillRect(x, y, w, h);
+          if (mark[r.type]) {
+            mctx.fillStyle = mark[r.type];
+            mctx.fillRect(x + w / 2 - 2, y + h / 2 - 2, 4, 4);
+          }
+        } else {
+          mctx.fillStyle = "#17131f";
+          mctx.fillRect(x, y, w, h);
+          mctx.strokeStyle = "#2e2838";
+          mctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+          mctx.fillStyle = "#7a6e8a";
+          mctx.font = "bold 10px sans-serif";
+          mctx.fillText("?", x + w / 2, y + h / 2 + 1);
+        }
+      }
+    }
+    // Portals
+    for (const pt of [f.portal, f.portal2]) {
+      if (!pt || !pt.active) continue;
+      mctx.fillStyle = pt.kind === "end" ? "#ffd94a" : "#a86bff";
+      mctx.fillRect((pt.x / TILE) * sx - 2, (pt.y / TILE) * sy - 2, 5, 5);
+    }
+    // Enemies (only where the player has already been)
+    for (const e of this.enemies) {
+      if (f.corridors) {
+        const r = roomAt(e.x, e.y);
+        if (r && !r.seen) continue;
+      }
+      mctx.fillStyle = e.boss ? "#ff2e4c" : e.elite ? "#ffd94a" : "#e05a5a";
+      const s = e.boss ? 4 : 2;
+      mctx.fillRect((e.x / TILE) * sx - s / 2, (e.y / TILE) * sy - s / 2, s, s);
+    }
+    // Player
+    mctx.fillStyle = "#68ff88";
+    mctx.fillRect((this.player.x / TILE) * sx - 2, (this.player.y / TILE) * sy - 2, 4, 4);
+  }
+
+  // Unexplored rooms stay dark in the game view; paths leading to them are dimmed
+  drawFog(paint) {
+    const f = this.floor;
+    if (!f.corridors) return;
+    const black = hex("#020104");
+    const x0 = this.camX - TILE, y0 = this.camY - TILE;
+    const x1 = this.camX + VIEW_W + TILE, y1 = this.camY + VIEW_H + TILE;
+    for (const r of f.rooms) {
+      if (r.seen) continue;
+      paint.rect(r.x * TILE - 2, (r.y - 1) * TILE, r.w * TILE + 4, (r.h + 1) * TILE + 2, black, 0.9);
+    }
+    for (const c of f.corridors) {
+      if (f.rooms[c.a].seen && f.rooms[c.b].seen) continue;
+      for (const t of c.tiles) {
+        const tx = (t % f.cols) * TILE, ty = ((t / f.cols) | 0) * TILE;
+        if (tx < x0 || tx > x1 || ty < y0 || ty > y1) continue;
+        paint.rect(tx, ty, TILE, TILE, black, 0.5);
+      }
+    }
+  }
+
+  pushHud(force = false) {
+    if (!this.player) return;
+    const stats = this.getDerivedStats();
+    const boss = this.enemies.find((e) => e.boss && e.alerted) || this.enemies.find((e) => e.boss);
+    this.ui.onHudUpdate?.({
+      player: this.player,
+      stats,
+      floor: this.floor,
+      boss: boss && (boss.alerted || Math.hypot(boss.x - this.player.x, boss.y - this.player.y) < 230) ? boss : null,
+      force,
+    });
+  }
+}

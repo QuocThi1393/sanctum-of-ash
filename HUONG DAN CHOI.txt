@@ -1,0 +1,41 @@
+SANCTUM OF ASH - CACH CHOI
+
+1. Giai nen file zip ra mot thu muc.
+2. Bam dup file play.bat (may Windows).
+   Trinh duyet se tu mo trang http://localhost:8765/
+   Neu Windows hoi chay file thi bam "Run" / "Chay".
+3. Chon nhan vat va choi. Choi xong thi dong cua so den (cua so PowerShell).
+
+Phim:
+  WASD        di chuyen
+  Chuot trai  danh thuong
+  Q / E / R   ky nang
+  Shift / Chuot phai  luot
+  F           nhat do / mo ruong
+  I           tui do & chi so
+  K           bang ky nang (moi cap +1 diem, ky nang chua hoc khong dung duoc)
+  1 / 2       uong binh mau / mana
+  B           ve trai
+
+O lua trai:
+  Tho Ren      nang cap trang bi +1 den +10 (ton Bot trang bi), ren do ngau nhien 900 vang
+  Thuong Nhan  mua binh mau / mana, ban trang bi
+  Bot trang bi co duoc khi bam "Phan giai" do trong tui (I).
+  Lai gan NPC roi bam F, hoac bam chuot vao NPC.
+
+Boss dung yen trong phong. Lai gan bam F (hoac bam chuot vao boss) de noi chuyen roi moi danh.
+Ra khoi phong boss qua 2-3 giay thi boss ve cho va hoi day mau.
+Nut "Tu uong" duoi binh mau / mana: bam de doi Tat / 20% / 30%.
+O (hoac nut Cai Dat): chinh am luong tong, nhac nen, am thanh ky nang, co chu.
+
+Choi bang tay cam (cam vao PC hoac ket noi Bluetooth): bam 1 nut bat ky la game nhan.
+  Can trai di, tu nham quai gan nhat (day can phai de chon huong)
+  RT danh thuong, X / Y / B ky nang Q / E / R, LT luot
+  A nhat / mo / noi chuyen, LB / RB binh mau / mana
+  Start tui do, Back bang ky nang, giu D-pad xuong de ve trai
+  Trong menu: D-pad chon, A bam, B dong
+
+Game tu luu tren may (moi nhan vat 1 ban luu). Vao lai chon "Choi tiep".
+Ban luu nam trong trinh duyet: dung cung trinh duyet va chay qua play.bat thi moi thay ban luu.
+
+Luu y: khong mo truc tiep file index.html, phai chay qua play.bat thi game moi load duoc.

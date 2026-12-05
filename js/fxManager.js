@@ -1,0 +1,261 @@
+// Bridge to patch-gg/pixelfx: manages live VFX instances, frame rendering, telegraphs, & floating pixel text
+import { createFrame, clearFrame, createFx, composite, painterFor } from "../pixelfx/core/fx.js";
+import { hex } from "../pixelfx/core/color.js";
+
+// Environment & Props
+import * as campfireFx from "../pixelfx/fx/fire/campfire.js";
+import * as torchFx from "../pixelfx/fx/fire/torch.js";
+import * as brazierFx from "../pixelfx/fx/fire/brazier.js";
+import * as portalFx from "../pixelfx/fx/arcane/portal.js";
+import * as chestOpenFx from "../pixelfx/fx/pickups/chest-open.js";
+import * as collectBurstFx from "../pixelfx/fx/pickups/collect-burst.js";
+
+// Class & Combat VFX
+import * as swordSlashFx from "../pixelfx/fx/melee/sword-slash.js";
+import * as spinSlashFx from "../pixelfx/fx/melee/spin-slash.js";
+import * as heavyCleaveFx from "../pixelfx/fx/melee/heavy-cleave.js";
+import * as hitSparkFx from "../pixelfx/fx/impacts/hit-spark.js";
+import * as critHitFx from "../pixelfx/fx/impacts/crit-hit.js";
+import * as shieldBlockFx from "../pixelfx/fx/impacts/shield-block.js";
+
+import * as fireballFx from "../pixelfx/fx/fire/fireball.js";
+import * as smallExplosionFx from "../pixelfx/fx/explosions/small-explosion.js";
+import * as fireRingFx from "../pixelfx/fx/fire/fire-ring.js";
+import * as flamePillarFx from "../pixelfx/fx/fire/flame-pillar.js";
+import * as meteorFx from "../pixelfx/fx/fire/meteor.js";
+
+import * as frostNovaFx from "../pixelfx/fx/ice/frost-nova.js";
+import * as iceSpikesFx from "../pixelfx/fx/ice/ice-spikes.js";
+
+import * as lightningStrikeFx from "../pixelfx/fx/lightning/lightning-strike.js";
+import * as thunderclapFx from "../pixelfx/fx/lightning/thunderclap.js";
+import * as zapHitFx from "../pixelfx/fx/lightning/zap-hit.js";
+
+import * as blinkInFx from "../pixelfx/fx/arcane/blink-in.js";
+import * as blinkOutFx from "../pixelfx/fx/arcane/blink-out.js";
+import * as magicCircleFx from "../pixelfx/fx/arcane/magic-circle-cast.js";
+import * as manaBurstFx from "../pixelfx/fx/arcane/mana-burst.js";
+
+import * as smiteFx from "../pixelfx/fx/holy/smite.js";
+import * as healAoeFx from "../pixelfx/fx/holy/heal-aoe.js";
+import * as holyPillarFx from "../pixelfx/fx/holy/holy-pillar.js";
+import * as divineShieldFx from "../pixelfx/fx/holy/divine-shield.js";
+
+import * as acidSplashFx from "../pixelfx/fx/nature/acid-splash.js";
+import * as poisonCloudFx from "../pixelfx/fx/nature/poison-cloud.js";
+import * as healingBloomFx from "../pixelfx/fx/nature/healing-bloom.js";
+import * as barrelExplosionFx from "../pixelfx/fx/explosions/barrel-explosion.js";
+import * as smokeBombFx from "../pixelfx/fx/explosions/smoke-bomb.js";
+
+import * as darkExplosionFx from "../pixelfx/fx/shadow/dark-explosion.js";
+import * as hexSigilFx from "../pixelfx/fx/shadow/hex-sigil.js";
+import * as poofFx from "../pixelfx/fx/spawn/poof.js";
+import * as dissolveBurnFx from "../pixelfx/fx/spawn/dissolve-burn.js";
+
+export const FX_LIB = {
+  campfire: campfireFx,
+  torch: torchFx,
+  brazier: brazierFx,
+  portal: portalFx,
+  chestOpen: chestOpenFx,
+  collectBurst: collectBurstFx,
+
+  swordSlash: swordSlashFx,
+  spinSlash: spinSlashFx,
+  heavyCleave: heavyCleaveFx,
+  hitSpark: hitSparkFx,
+  critHit: critHitFx,
+  shieldBlock: shieldBlockFx,
+
+  fireball: fireballFx,
+  smallExplosion: smallExplosionFx,
+  fireRing: fireRingFx,
+  flamePillar: flamePillarFx,
+  meteor: meteorFx,
+
+  frostNova: frostNovaFx,
+  iceSpikes: iceSpikesFx,
+
+  lightningStrike: lightningStrikeFx,
+  thunderclap: thunderclapFx,
+  zapHit: zapHitFx,
+
+  blinkIn: blinkInFx,
+  blinkOut: blinkOutFx,
+  magicCircle: magicCircleFx,
+  manaBurst: manaBurstFx,
+
+  smite: smiteFx,
+  healAoe: healAoeFx,
+  holyPillar: holyPillarFx,
+  divineShield: divineShieldFx,
+
+  acidSplash: acidSplashFx,
+  poisonCloud: poisonCloudFx,
+  healingBloom: healingBloomFx,
+  barrelExplosion: barrelExplosionFx,
+  smokeBomb: smokeBombFx,
+
+  darkExplosion: darkExplosionFx,
+  hexSigil: hexSigilFx,
+  poof: poofFx,
+  dissolveBurn: dissolveBurnFx,
+};
+
+export class FxManager {
+  constructor(w, h) {
+    this.w = w;
+    this.h = h;
+    this.frame = createFrame(w, h, 0, 0);
+    this.imgData = new ImageData(w, h);
+    this.bgSlice = new Uint32Array(w * h);
+    this.ambient = [];   // looping world FX (campfire, torches, portal)
+    this.dynamic = [];   // transient combat FX
+    this.floaters = [];  // floating pixel text (damage, crit, level up)
+    this.telegraphs = []; // ground warning circles for boss attacks
+  }
+
+  clearWorld() {
+    this.ambient = [];
+    this.dynamic = [];
+    this.floaters = [];
+    this.telegraphs = [];
+  }
+
+  addAmbient(mod, opts) {
+    const inst = createFx(mod, opts);
+    this.ambient.push({ inst, opts });
+    return inst;
+  }
+
+  spawn(mod, opts = {}, maxDuration = 2.0) {
+    if (!mod) return null;
+    // Cap dynamic pixelfx instances to maintain smooth 60fps
+    if (this.dynamic.length >= 16) {
+      this.dynamic.shift();
+    }
+    const inst = createFx(mod, { seed: ((Math.random() * 9999) | 0) + 1, ...opts });
+    this.dynamic.push({ inst, age: 0, maxDuration });
+    return inst;
+  }
+
+  addText(x, y, text, color = "#ffffff", big = false) {
+    this.floaters.push({
+      x,
+      y,
+      vy: big ? -22 : -18,
+      text: String(text),
+      color: hex(color),
+      life: big ? 1.5 : 0.9,
+      maxLife: big ? 1.5 : 0.9,
+      big,
+    });
+  }
+
+  addTelegraph(x, y, radius, duration, color = "#ff3848") {
+    this.telegraphs.push({ x, y, radius, t: 0, duration, color: hex(color) });
+  }
+
+  update(dt, camX, camY) {
+    // Only update ambient effects near the viewport for speed
+    const pad = 140;
+    for (const a of this.ambient) {
+      const { x, y } = a.opts;
+      if (x >= camX - pad && x <= camX + this.w + pad && y >= camY - pad && y <= camY + this.h + pad) {
+        a.inst.update(dt);
+      }
+    }
+
+    for (let i = this.dynamic.length - 1; i >= 0; i--) {
+      const item = this.dynamic[i];
+      item.age += dt;
+      if (item.maxDuration && item.age >= item.maxDuration) {
+        item.inst.stop();
+      }
+      item.inst.update(dt);
+      if (item.inst.done()) {
+        this.dynamic.splice(i, 1);
+      }
+    }
+
+    for (let i = this.floaters.length - 1; i >= 0; i--) {
+      const f = this.floaters[i];
+      f.y += f.vy * dt;
+      f.vy *= 0.94;
+      f.life -= dt;
+      if (f.life <= 0) this.floaters.splice(i, 1);
+    }
+
+    for (let i = this.telegraphs.length - 1; i >= 0; i--) {
+      const tg = this.telegraphs[i];
+      tg.t += dt;
+      if (tg.t >= tg.duration) this.telegraphs.splice(i, 1);
+    }
+  }
+
+  beginFrame(camX, camY, mapPixels, mapW, mapH) {
+    this.frame.ox = camX | 0;
+    this.frame.oy = camY | 0;
+    clearFrame(this.frame);
+
+    // Slice visible background into bgSlice
+    const sx = Math.max(0, Math.min(mapW - this.w, this.frame.ox));
+    const sy = Math.max(0, Math.min(mapH - this.h, this.frame.oy));
+    for (let y = 0; y < this.h; y++) {
+      const srcStart = (sy + y) * mapW + sx;
+      this.bgSlice.set(mapPixels.subarray(srcStart, srcStart + this.w), y * this.w);
+    }
+  }
+
+  drawGroundTelegraphs() {
+    if (!this.telegraphs.length) return;
+    const p = painterFor(this.frame);
+    for (const tg of this.telegraphs) {
+      const u = Math.min(1, tg.t / tg.duration);
+      const r = tg.radius;
+      const fillR = r * u;
+      p.place(tg.x, tg.y);
+      // Isometric ellipse warning ring
+      for (let a = 0; a < Math.PI * 2; a += 0.14) {
+        p.dot(Math.cos(a) * r, Math.sin(a) * r * 0.58, tg.color, 0.85);
+        if (fillR > 2) {
+          p.dot(Math.cos(a) * fillR, Math.sin(a) * fillR * 0.58, 0xffffffff, 0.45);
+        }
+      }
+    }
+  }
+
+  drawLayer(layer) {
+    const pad = 160;
+    const ox = this.frame.ox, oy = this.frame.oy;
+    for (const a of this.ambient) {
+      const { x, y } = a.opts;
+      if (x >= ox - pad && x <= ox + this.w + pad && y >= oy - pad && y <= oy + this.h + pad) {
+        a.inst.draw(this.frame, layer);
+      }
+    }
+    for (const item of this.dynamic) {
+      item.inst.draw(this.frame, layer);
+    }
+  }
+
+  drawFloaters() {
+    if (!this.floaters.length) return;
+    const p = painterFor(this.frame);
+    p.place(0, 0);
+    for (const f of this.floaters) {
+      const alpha = Math.min(1, (f.life / f.maxLife) * 1.6);
+      p.fade = alpha;
+      p.text(f.text.toUpperCase(), f.x, f.y, f.color, {
+        align: "center",
+        font: f.big ? "big" : "mini",
+        outline: 0xff0d0a14,
+      });
+    }
+  }
+
+  endFrame(ctx) {
+    composite(this.frame, this.imgData.data, this.bgSlice, 1.0);
+    ctx.putImageData(this.imgData, 0, 0);
+  }
+}

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sanctum of Ash — Pixel Fantasy ARPG</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- CLASS SELECTION MENU -->
+    <div id="menu-screen" data-pad-first="[data-play]">
+      <canvas id="menu-bg-canvas"></canvas>
+      <button class="btn-small menu-settings" id="btn-menu-settings">⚙ Cài Đặt</button>
+      <div class="menu-content">
+        <h1 class="game-title">SANCTUM OF ASH</h1>
+        <p class="game-subtitle">Pixel Action RPG · Fantasy Châu Âu · Powered by patch-gg/pixelfx</p>
+        <div class="class-grid" id="class-grid"></div>
+      </div>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" style="display:none;">
+      <div class="hud-top">
+        <div class="floor-badge">
+          <div class="floor-title" id="hud-floor">Thánh Đường Tro Tàn</div>
+          <div class="floor-sub" id="hud-hero-sub">Lv.1 · 60 Vàng</div>
+        </div>
+
+        <div class="boss-bar-wrap" id="boss-bar" style="display:none;">
+          <div class="boss-name" id="boss-name">BOSS</div>
+          <div class="boss-track"><div class="boss-fill" id="boss-fill" style="width:100%;"></div></div>
+        </div>
+
+        <div class="top-right">
+          <canvas id="minimap" width="148" height="108"></canvas>
+          <div class="hud-actions">
+            <button class="btn-small" id="btn-char" data-kb="[I] Túi & Chỉ Số" data-pad="[{START}] Túi & Chỉ Số">[I] Túi & Chỉ Số</button>
+            <button class="btn-small" id="btn-skill">[K] Kỹ Năng</button>
+            <button class="btn-small" id="btn-camp" data-kb="[B] Về Trại" data-pad="[Giữ ↓] Về Trại">[B] Về Trại</button>
+            <button class="btn-small" id="btn-settings" data-kb="[O] Cài Đặt" data-pad="⚙ Cài Đặt">[O] Cài Đặt</button>
+            <button class="btn-small" id="btn-mute">🔊 Âm</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast-stack"></div>
+      <div id="prompt-banner"></div>
+
+      <div class="hud-bottom">
+        <div class="orb-wrap">
+          <div class="orb orb-hp">
+            <div class="orb-fill" id="hp-fill" style="height:100%;"></div>
+            <div class="orb-gloss"></div>
+            <div class="orb-val" id="hp-val">100/100</div>
+          </div>
+          <button class="btn-small" id="btn-hp-pot">[1] Máu: 3</button>
+          <button class="btn-small btn-auto" id="btn-hp-auto" title="Tự uống bình máu khi máu dưới mức này">Tự uống: 30%</button>
+        </div>
+
+        <div class="center-bar">
+          <div class="skill-row" id="skill-row"></div>
+          <div class="exp-track">
+            <div class="exp-fill" id="exp-fill" style="width:0%;"></div>
+            <div class="exp-text" id="exp-text">Lv.1 · EXP 0/50</div>
+          </div>
+        </div>
+
+        <div class="orb-wrap">
+          <div class="orb orb-mp">
+            <div class="orb-fill" id="mp-fill" style="height:100%;"></div>
+            <div class="orb-gloss"></div>
+            <div class="orb-val" id="mp-val">100/100</div>
+          </div>
+          <button class="btn-small" id="btn-mp-pot">[2] Mana: 2</button>
+          <button class="btn-small btn-auto" id="btn-mp-auto" title="Tự uống bình mana khi mana dưới mức này">Tự uống: 20%</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARACTER & INVENTORY MODAL -->
+    <div class="modal" id="char-modal" data-pad-first="#inv-grid button">
+      <div class="modal-head">
+        <h2 class="modal-title" id="char-modal-title">Nhân Vật & Túi Đồ</h2>
+        <span>
+          <button class="btn-small" id="btn-char-settings">⚙ Cài Đặt</button>
+          <button class="btn-small" id="btn-close-char" data-kb="Đóng [I / Esc]" data-pad="Đóng [{B}]">Đóng [I / Esc]</button>
+        </span>
+      </div>
+      <div class="char-layout">
+        <div>
+          <div style="font-size:13px; color:#f4d27a; margin-bottom:6px;">
+            Điểm Tiềm Năng: <b id="stat-points">0</b>
+          </div>
+          <div id="stat-list"></div>
+          <h3 style="font-size:13px; color:#f4d27a; margin:12px 0 6px;">Đang Trang Bị</h3>
+          <div id="equipped-list"></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:13px; color:#f4d27a;">Túi Đồ (<span id="inv-count">0</span>/18)</span>
+            <span style="font-size:12px; color:#ffd452;">Vàng: <b id="inv-gold">0</b>G · <span style="color:#c8b6ff;">Bột: <b id="inv-dust">0</b></span></span>
+          </div>
+          <div class="inv-grid" id="inv-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BLACKSMITH MODAL (camp NPC): upgrades +1 … +10 and random forging -->
+    <div class="modal" id="smith-modal" data-pad-first=".smith-row.sel">
+      <div class="modal-head">
+        <h2 class="modal-title">Thợ Rèn</h2>
+        <button class="btn-small" id="btn-close-smith" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
+      </div>
+      <div class="npc-sub">
+        <span>Bột trang bị: <b id="smith-dust">0</b></span>
+        <span>Vàng: <b id="smith-gold">0</b>G</span>
+      </div>
+      <div class="smith-layout">
+        <div class="smith-list" id="smith-list"></div>
+        <div class="smith-detail" id="smith-detail"></div>
+      </div>
+      <button class="btn-gold" id="smith-forge" style="margin-top:10px;">Rèn Trang Bị Ngẫu Nhiên — 900 Vàng</button>
+    </div>
+
+    <!-- MERCHANT MODAL (camp NPC): potions and buying back gear -->
+    <div class="modal" id="merchant-modal" data-pad-first="#shop-hp">
+      <div class="modal-head">
+        <h2 class="modal-title">Thương Nhân</h2>
+        <button class="btn-small" id="btn-close-merchant" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
+      </div>
+      <div class="npc-sub"><span>Vàng: <b id="merchant-gold">0</b>G</span></div>
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <button class="btn-gold" id="shop-hp">Bình Máu (+45% HP) — 25 Vàng</button>
+        <button class="btn-gold" id="shop-mp">Bình Mana (+50% MP) — 20 Vàng</button>
+      </div>
+      <h3 class="npc-h3">Bán trang bị</h3>
+      <div class="inv-grid" id="merchant-list"></div>
+      <button class="btn-small" id="shop-sell-common" style="padding:8px; width:100%; margin-top:8px;">Bán Toàn Bộ Đồ Thường</button>
+    </div>
+
+    <!-- BOSS DIALOG (before each boss fight) -->
+    <div class="modal" id="dialog-modal">
+      <div class="dlg-row">
+        <canvas id="dlg-portrait" width="64" height="64"></canvas>
+        <div class="dlg-body">
+          <div class="dlg-name" id="dlg-name">Boss</div>
+          <div class="dlg-text" id="dlg-text"></div>
+          <div class="dlg-step" id="dlg-step"></div>
+        </div>
+      </div>
+      <div class="dlg-btns">
+        <button class="btn-small" id="dlg-skip" data-kb="Bỏ qua" data-pad="Bỏ qua [{B}]">Bỏ qua</button>
+        <button class="btn-gold" id="dlg-next" style="width:auto; padding:8px 18px;">Tiếp</button>
+      </div>
+    </div>
+
+    <!-- SKILL PANEL MODAL -->
+    <div class="modal" id="skill-modal" data-pad-first="[data-learn]:not([disabled])">
+      <div class="modal-head">
+        <h2 class="modal-title">Bảng Kỹ Năng</h2>
+        <button class="btn-small" id="btn-close-skill" data-kb="Đóng [K / Esc]" data-pad="Đóng [{B}]">Đóng [K / Esc]</button>
+      </div>
+      <div class="skill-points-line">
+        Điểm kỹ năng: <b id="skill-points">0</b>
+        <span>· +1 điểm mỗi lần lên cấp · tối đa cấp 3 · kỹ năng chưa học không dùng được</span>
+      </div>
+      <div id="skill-list"></div>
+    </div>
+
+    <!-- DIFFICULTY MODAL (camp portal, after Địa Ngục is unlocked) -->
+    <div class="modal" id="diff-modal" data-pad-first="#diff-normal">
+      <div class="modal-head">
+        <h2 class="modal-title">Chọn Độ Khó</h2>
+        <button class="btn-small" id="btn-close-diff" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
+      </div>
+      <div class="diff-grid">
+        <button class="diff-card" id="diff-normal">
+          <b>Thường</b>
+          <span>Độ khó gốc của hầm ngục.</span>
+        </button>
+        <button class="diff-card diff-hell" id="diff-hell">
+          <b>Địa Ngục</b>
+          <span>Quái và boss ×2 mọi chỉ số. Đồ rơi ×2 chỉ số, tỉ lệ Hiếm/Huyền Thoại ×2.</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- VICTORY MODAL -->
+    <div class="modal" id="victory-modal" data-pad-first="#btn-victory-camp">
+      <h2 class="modal-title victory-title">CHIẾN THẮNG!</h2>
+      <p class="victory-sub" id="victory-sub">Chúa Quỷ Meshifto đã bị tiêu diệt.</p>
+      <div class="victory-stats" id="victory-stats"></div>
+      <button class="btn-gold" id="btn-victory-camp">Về Lửa Trại (giữ cấp và đồ)</button>
+    </div>
+
+    <!-- SETTINGS: volumes, text size, gamepad button names -->
+    <div class="modal" id="settings-modal" data-pad-first="#vol-master">
+      <div class="modal-head">
+        <h2 class="modal-title">Cài Đặt</h2>
+        <button class="btn-small" id="btn-close-settings" data-kb="Đóng [O / Esc]" data-pad="Đóng [{B}]">Đóng [O / Esc]</button>
+      </div>
+      <div class="set-row"><label for="vol-master">Âm lượng tổng</label><input type="range" id="vol-master" min="0" max="100" step="5"><b id="vol-master-v">90%</b></div>
+      <div class="set-row"><label for="vol-music">Nhạc nền</label><input type="range" id="vol-music" min="0" max="100" step="5"><b id="vol-music-v">70%</b></div>
+      <div class="set-row"><label for="vol-sfx">Âm thanh kỹ năng</label><input type="range" id="vol-sfx" min="0" max="100" step="5"><b id="vol-sfx-v">100%</b></div>
+      <div class="set-row"><span>Cỡ chữ giao diện</span>
+        <div class="seg" id="set-big"><button data-v="off">Thường</button><button data-v="on">Lớn</button></div></div>
+      <div class="set-row"><span>Tên nút tay cầm</span>
+        <div class="seg" id="set-labels"><button data-v="auto">Tự nhận</button><button data-v="xbox">Xbox</button><button data-v="ps">PlayStation</button></div></div>
+      <p class="set-hint">Tay cầm: cần trái hoặc D-pad chọn, trái/phải để kéo thanh âm lượng.</p>
+    </div>
+
+    <!-- YES / NO BOX -->
+    <div class="modal" id="confirm-modal" data-pad-first="#confirm-no">
+      <p id="confirm-text" class="confirm-text"></p>
+      <div class="dlg-btns">
+        <button class="btn-small" id="confirm-no">Không</button>
+        <button class="btn-gold" id="confirm-yes" style="width:auto; padding:8px 18px;">Có</button>
+      </div>
+    </div>
+
+    <!-- DEATH MODAL -->
+    <div class="modal" id="death-modal" data-pad-first="#btn-revive">
+      <h2 class="modal-title" style="color:#ff5252; margin-bottom:8px;">BẠN ĐÃ GỤC NGÃ</h2>
+      <p id="death-summary" style="font-size:13px; color:#cfc6b6; margin-bottom:14px;"></p>
+      <button class="btn-gold" id="btn-revive">Hồi Sinh Tại Lửa Trại</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

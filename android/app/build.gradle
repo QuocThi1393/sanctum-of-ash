@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.quocthi.sanctumofash'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.quocthi.sanctumofash'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Installed over ADB, never published: signed with the fixed debug key (ci-debug.keystore),
+            // so a new build installs over the old one and the saves on the TV are kept.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
