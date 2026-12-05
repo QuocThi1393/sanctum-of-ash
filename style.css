@@ -660,6 +660,8 @@ html, body {
   0%, 100% { box-shadow: 0 0 9px rgba(255, 212, 82, 0.6); }
   50% { box-shadow: 0 0 2px rgba(255, 212, 82, 0.15); }
 }
+/* Low graphics: a steady glow (a pulsing one makes the TV repaint the button every frame) */
+body.gfx-low #btn-skill.has-points { animation: none; box-shadow: 0 0 7px rgba(255, 212, 82, 0.5); }
 
 #diff-modal { width: min(480px, 92vw); }
 .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -801,6 +803,12 @@ html, body {
 .seg button.on { border-color: #ffd452; color: #ffd452; background: #3a2c10; }
 .set-hint { font-size: 11px; color: var(--muted); margin: 10px 0 0; }
 .set-hint-row { margin: 0 0 8px; }
+.fps-meter {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none;
+  padding: 4px 10px; background: rgba(20, 16, 28, 0.85); border: 1px solid #6b5a3a; border-radius: 4px;
+  color: #7fe08a; font: 13px/1.3 monospace; white-space: nowrap;
+}
+body.big-ui .fps-meter { font-size: 20px; top: 18px; }
 .menu-settings { position: absolute; top: 14px; right: 14px; z-index: 3; padding: 6px 10px; font-size: 12px; }
 .modal-head > span { display: flex; gap: 6px; }
 

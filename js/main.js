@@ -26,7 +26,7 @@ const PAD_SLOT = { basic: "RT", q: "X", e: "Y", r: "B", dash: "LT" };
 
 // ---------- TV and input mode (keyboard + mouse, or gamepad: on-screen key names follow the one in use) ----------
 const IS_TV = /SanctumTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has("tv");
-const uiPrefs = { big: "auto", labels: "auto", gfx: "auto" }; // big: auto | on | off · labels: auto | xbox | ps · gfx: auto | high | low
+const uiPrefs = { big: "auto", labels: "auto", gfx: "auto", fps: "off" }; // big: auto | on | off · labels: auto | xbox | ps · gfx: auto | high | low · fps: off | on
 try { Object.assign(uiPrefs, JSON.parse(localStorage.getItem("soa_ui")) || {}); } catch { /* storage unavailable */ }
 let padMode = false;
 let padFam = "xbox";
@@ -66,6 +66,22 @@ function showToast(msg, color = "#f4d27a") {
   el.textContent = msg;
   stack.appendChild(el);
   setTimeout(() => el.remove(), 3800);
+}
+
+// The HUD is refreshed about 12 times a second: touch the page only where a value changed,
+// because every change makes the browser lay out and repaint, which is slow on a TV
+const hudEls = new Map(), hudVals = new Map();
+const hudEl = (id) => hudEls.get(id) || hudEls.set(id, document.getElementById(id)).get(id);
+function setText(id, s) {
+  if (hudVals.get(id) === s) return;
+  hudVals.set(id, s);
+  hudEl(id).textContent = s;
+}
+function setStyle(id, prop, v) {
+  const k = id + "." + prop;
+  if (hudVals.get(k) === v) return;
+  hudVals.set(k, v);
+  hudEl(id).style[prop] = v;
 }
 
 const game = new Game(canvas, minimap, {
@@ -117,22 +133,21 @@ const game = new Game(canvas, minimap, {
     deathModal.style.display = "block";
   },
   onHudUpdate({ player, stats, floor, boss, force }) {
-    document.getElementById("hud-floor").textContent = floor.name;
-    document.getElementById("hud-hero-sub").textContent =
-      `${player.cls.name} Lv.${player.level} · ${player.gold} Vàng · Giết: ${player.kills}`;
+    setText("hud-floor", floor.name);
+    setText("hud-hero-sub", `${player.cls.name} Lv.${player.level} · ${player.gold} Vàng · Giết: ${player.kills}`);
 
     const hpPct = Math.max(0, Math.min(100, (player.hp / stats.maxHp) * 100));
     const mpPct = Math.max(0, Math.min(100, (player.mp / stats.maxMp) * 100));
-    document.getElementById("hp-fill").style.height = `${hpPct}%`;
-    document.getElementById("mp-fill").style.height = `${mpPct}%`;
-    document.getElementById("hp-val").textContent = `${Math.ceil(player.hp)}/${stats.maxHp}`;
-    document.getElementById("mp-val").textContent = `${Math.floor(player.mp)}/${stats.maxMp}`;
-    document.getElementById("btn-hp-pot").textContent = `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`;
-    document.getElementById("btn-mp-pot").textContent = `[${keyName("2", "RB")}] Mana: ${player.mpPotions}`;
+    setStyle("hp-fill", "height", `${hpPct.toFixed(1)}%`);
+    setStyle("mp-fill", "height", `${mpPct.toFixed(1)}%`);
+    setText("hp-val", `${Math.ceil(player.hp)}/${stats.maxHp}`);
+    setText("mp-val", `${Math.floor(player.mp)}/${stats.maxMp}`);
+    setText("btn-hp-pot", `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`);
+    setText("btn-mp-pot", `[${keyName("2", "RB")}] Mana: ${player.mpPotions}`);
 
     const expPct = Math.min(100, (player.exp / player.nextExp) * 100);
-    document.getElementById("exp-fill").style.width = `${expPct}%`;
-    document.getElementById("exp-text").textContent = `Lv.${player.level} · EXP ${player.exp}/${player.nextExp}`;
+    setStyle("exp-fill", "width", `${expPct.toFixed(1)}%`);
+    setText("exp-text", `Lv.${player.level} · EXP ${player.exp}/${player.nextExp}`);
 
     // Boss bar
     const bossBar = document.getElementById("boss-bar");
@@ -186,15 +201,15 @@ const game = new Game(canvas, minimap, {
     }
 
     const skBtn = document.getElementById("btn-skill");
-    skBtn.textContent = `[${keyName("K", "BACK")}] Kỹ Năng` + (player.skillPoints > 0 ? ` (${player.skillPoints})` : "");
+    setText("btn-skill", `[${keyName("K", "BACK")}] Kỹ Năng` + (player.skillPoints > 0 ? ` (${player.skillPoints})` : ""));
     skBtn.classList.toggle("has-points", player.skillPoints > 0);
 
     if (charModal.style.display === "block" && force) renderCharModal();
     if (skillModal.style.display === "block" && force) renderSkillModal();
     if (smithModal.style.display === "block" && force) renderSmith();
     if (merchantModal.style.display === "block" && force) renderMerchant();
-    document.getElementById("btn-hp-auto").textContent = `Tự uống: ${player.autoHp ? player.autoHp + "%" : "Tắt"}`;
-    document.getElementById("btn-mp-auto").textContent = `Tự uống: ${player.autoMp ? player.autoMp + "%" : "Tắt"}`;
+    setText("btn-hp-auto", `Tự uống: ${player.autoHp ? player.autoHp + "%" : "Tắt"}`);
+    setText("btn-mp-auto", `Tự uống: ${player.autoMp ? player.autoMp + "%" : "Tắt"}`);
   },
 });
 
@@ -706,7 +721,29 @@ function applyBigUi() {
 function applyGfx() {
   const low = uiPrefs.gfx === "low" || (uiPrefs.gfx === "auto" && IS_TV);
   game.setGfx(low);
+  document.body.classList.toggle("gfx-low", low); // e.g. the skill button glows without pulsing
   return low;
+}
+// Speed readout in a corner: frames drawn in the last second and the game's own time per frame
+const fpsMeter = document.getElementById("fps-meter");
+let fpsTimer = 0;
+function applyFps() {
+  const on = uiPrefs.fps === "on";
+  fpsMeter.style.display = on ? "block" : "none";
+  if (on && !fpsTimer) {
+    game.perf.frames = 0;
+    game.perf.work = 0;
+    fpsTimer = setInterval(() => {
+      const { frames, work } = game.perf;
+      fpsMeter.textContent = frames ? `${frames} khung/giây · ${Math.round(work / frames)} ms` : "— khung/giây";
+      game.perf.frames = 0;
+      game.perf.work = 0;
+    }, 1000);
+  } else if (!on && fpsTimer) {
+    clearInterval(fpsTimer);
+    fpsTimer = 0;
+  }
+  return on;
 }
 function saveUiPrefs() {
   try { localStorage.setItem("soa_ui", JSON.stringify(uiPrefs)); } catch { /* storage unavailable */ }
@@ -722,6 +759,8 @@ function renderSettings() {
   for (const b of document.querySelectorAll("#set-labels button")) b.classList.toggle("on", b.dataset.v === uiPrefs.labels);
   const gfx = applyGfx() ? "low" : "high";
   for (const b of document.querySelectorAll("#set-gfx button")) b.classList.toggle("on", b.dataset.v === gfx);
+  const fps = applyFps() ? "on" : "off";
+  for (const b of document.querySelectorAll("#set-fps button")) b.classList.toggle("on", b.dataset.v === fps);
 }
 function toggleSettings() {
   const open = settingsModal.style.display === "block";
@@ -750,6 +789,13 @@ for (const b of document.querySelectorAll("#set-gfx button")) {
     renderSettings();
   });
 }
+for (const b of document.querySelectorAll("#set-fps button")) {
+  b.addEventListener("click", () => {
+    uiPrefs.fps = b.dataset.v;
+    saveUiPrefs();
+    renderSettings();
+  });
+}
 for (const b of document.querySelectorAll("#set-labels button")) {
   b.addEventListener("click", () => {
     uiPrefs.labels = b.dataset.v;
@@ -767,6 +813,7 @@ document.getElementById("btn-char-settings").addEventListener("click", () => {
 document.getElementById("btn-close-settings").addEventListener("click", () => (settingsModal.style.display = "none"));
 applyBigUi();
 applyGfx();
+applyFps();
 
 // ---------- Yes / no box (replaces the browser's confirm, so a gamepad can answer it) ----------
 const confirmModal = document.getElementById("confirm-modal");
@@ -843,7 +890,20 @@ function moveFocus(box, dir) {
   const r0 = focusEl.getBoundingClientRect();
   const cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
   let best = null, bestScore = Infinity;
-  for (const el of list) {
+  // Left / right: a button in the same row comes first (else the slider above "Thấp" could win over "Thấp" itself)
+  if (dir === "left" || dir === "right") {
+    for (const el of list) {
+      if (el === focusEl) continue;
+      const r = el.getBoundingClientRect();
+      if (Math.min(r.bottom, r0.bottom) - Math.max(r.top, r0.top) <= 4) continue;
+      const gap = dir === "right" ? r.left + r.width / 2 - cx : cx - (r.left + r.width / 2);
+      if (gap > 2 && gap < bestScore) {
+        bestScore = gap;
+        best = el;
+      }
+    }
+  }
+  if (!best) for (const el of list) {
     if (el === focusEl) continue;
     const r = el.getBoundingClientRect();
     const dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
@@ -959,3 +1019,49 @@ window.__tvBack = () => {
   }
   return false;
 };
+
+// ---------- New version on GitHub: the game updates itself ----------
+// version.txt changes with every update. The game reads it every minute and when the TV app comes back to the front;
+// when it has changed, the game saves and reloads in camp or on the class menu (never in a dungeon or with a menu open),
+// then carries on with the same hero.
+let runningVersion = null, updatePending = false, updating = false;
+async function checkForUpdate() {
+  if (updatePending) return;
+  try {
+    const r = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    if (runningVersion === null) runningVersion = v;
+    else if (v && v !== runningVersion) updatePending = true;
+  } catch { /* offline: try again later */ }
+}
+function safeToUpdate() {
+  const box = activeBox();
+  if (box === menuScreen) return true;
+  return !box && game.state === "playing" && game.floor && game.floor.floorNum === 0;
+}
+checkForUpdate();
+setInterval(checkForUpdate, 60000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkForUpdate();
+});
+setInterval(() => {
+  if (!updatePending || updating || !safeToUpdate()) return;
+  updating = true;
+  showToast("Có bản mới, đang cập nhật…", "#f4d27a");
+  setTimeout(() => {
+    if (game.player && game.state === "playing") {
+      game.saveGame();
+      try { sessionStorage.setItem("soa_resume", game.player.classId); } catch { /* storage unavailable */ }
+    }
+    location.reload();
+  }, 1500);
+}, 1000);
+// Back from an update: same hero, straight into camp
+try {
+  const resume = sessionStorage.getItem("soa_resume");
+  if (resume) {
+    sessionStorage.removeItem("soa_resume");
+    if (CLASSES[resume] && Game.saveInfo(resume)) startGame(resume, true);
+  }
+} catch { /* storage unavailable */ }

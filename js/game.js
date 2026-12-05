@@ -101,6 +101,7 @@ export class Game {
     this.running = false;
     this.gfxLow = false; // low graphics mode: no fog, fewer glows, 30 fps, minimap 5 times a second
     this.minimapAt = 0;
+    this.perf = { frames: 0, work: 0 }; // for the speed readout in Settings: frames drawn and time spent on them
     this.difficulty = "normal"; // normal | hell
     this.meta = Game.loadMeta(); // { hellUnlocked }
     this.lastSave = 0;
@@ -361,8 +362,11 @@ export class Game {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
     if (this.state === "playing") {
+      const t0 = performance.now();
       this.update(dt, now);
       this.render();
+      this.perf.work += performance.now() - t0;
+      this.perf.frames++;
     }
     if (this.running) requestAnimationFrame((t) => this.loop(t));
   }

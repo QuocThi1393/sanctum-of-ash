@@ -9,6 +9,7 @@
 <body>
   <div id="game-wrap">
     <canvas id="game-canvas"></canvas>
+    <div id="fps-meter" class="fps-meter" style="display:none;"></div>
 
     <!-- CLASS SELECTION MENU -->
     <div id="menu-screen" data-pad-first="[data-play]">
@@ -208,6 +209,8 @@
       <div class="set-row"><span>Chế độ hình ảnh</span>
         <div class="seg" id="set-gfx"><button data-v="high">Cao</button><button data-v="low">Thấp</button></div></div>
       <p class="set-hint set-hint-row">Thấp: không lửa đuốc, không che phòng chưa đi, ít hiệu ứng đánh hơn, chạy đều 30 khung/giây. Hợp với tivi.</p>
+      <div class="set-row"><span>Hiện tốc độ</span>
+        <div class="seg" id="set-fps"><button data-v="off">Tắt</button><button data-v="on">Bật</button></div></div>
       <div class="set-row"><span>Cỡ chữ giao diện</span>
         <div class="seg" id="set-big"><button data-v="off">Thường</button><button data-v="on">Lớn</button></div></div>
       <div class="set-row"><span>Tên nút tay cầm</span>
