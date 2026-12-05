@@ -16,6 +16,16 @@ export function padFamily(id) {
 
 const dead = (v) => (Math.abs(v) < 0.22 ? 0 : v);
 
+// The TV app reads the controller itself and sends it here, because an Android WebView may not pass
+// gamepads to the page: bit i of mask = button i of the standard layout, then the two sticks, then its name.
+const native = { on: false, id: "", buttons: [], axes: [0, 0, 0, 0] };
+window.__padNative = (mask, lx, ly, rx, ry, id) => {
+  native.on = true;
+  for (let i = 0; i < 17; i++) native.buttons[i] = { pressed: !!(mask & (1 << i)), value: mask & (1 << i) ? 1 : 0 };
+  native.axes = [lx, ly, rx, ry];
+  if (id) native.id = id;
+};
+
 export class PadInput {
   constructor() {
     this.prev = [];
@@ -26,8 +36,8 @@ export class PadInput {
 
   // Returns null when no controller is connected
   poll(dt) {
-    const list = navigator.getGamepads ? navigator.getGamepads() : [];
-    let gp = null;
+    let gp = native.on ? native : null;
+    const list = gp || !navigator.getGamepads ? [] : navigator.getGamepads();
     for (const g of list) if (g && g.connected) { gp = g; break; }
     if (!gp) return null;
     this.id = gp.id;

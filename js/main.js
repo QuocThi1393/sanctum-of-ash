@@ -597,21 +597,22 @@ window.addEventListener("mouseup", (ev) => {
 canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
 window.addEventListener("keydown", (ev) => {
+  const nav = navKey(ev);
   // On Android TV a gamepad's D-pad / A can also arrive as arrow / Enter keys: the gamepad loop already used them
-  if (NAV_KEYS.has(ev.code) && performance.now() - lastPadAt < 250) {
+  if (nav && performance.now() - lastPadAt < 250) {
     ev.preventDefault();
     return;
   }
   game.keys.add(ev.code);
-  if (!NAV_KEYS.has(ev.code) && ev.code !== "Escape") setPadMode(false);
+  if (!nav && ev.code !== "Escape") setPadMode(false);
   const box = game.state === "dialog" ? null : activeBox();
-  if (box && NAV_KEYS.has(ev.code)) {
+  if (box && nav) {
     // Arrow keys / OK on a TV remote move the highlight in the open menu instead of the hero
     ev.preventDefault();
     game.keys.delete(ev.code);
     document.body.classList.add("nav-focus");
-    if (ev.code === "Enter" || ev.code === "NumpadEnter") activateFocus(box);
-    else moveFocus(box, ev.code.replace("Arrow", "").toLowerCase());
+    if (nav === "enter") activateFocus(box);
+    else moveFocus(box, nav);
     return;
   }
   if (box && ev.code === "Escape" && box !== menuScreen) {
@@ -620,7 +621,7 @@ window.addEventListener("keydown", (ev) => {
   }
   if (game.state === "dialog") {
     if (ev.repeat) return;
-    if (ev.code === "Enter" || ev.code === "Space" || ev.code === "KeyF") nextBossDialog();
+    if (nav === "enter" || ev.code === "Space" || ev.code === "KeyF") nextBossDialog();
     else if (ev.code === "Escape") endBossDialog();
     return;
   }
@@ -769,7 +770,10 @@ document.getElementById("confirm-yes").addEventListener("click", () => answerCon
 document.getElementById("confirm-no").addEventListener("click", () => answerConfirm(false));
 
 // ---------- Menu navigation with the gamepad or the arrow keys ----------
-const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "NumpadEnter"]);
+// Arrow keys and OK / Enter, read from key, code or keyCode: a TV remote's OK button is not always called "Enter"
+const NAV_BY_NAME = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", NumpadEnter: "enter", Select: "enter" };
+const NAV_BY_CODE = { 37: "left", 38: "up", 39: "right", 40: "down", 13: "enter", 23: "enter" };
+const navKey = (ev) => NAV_BY_NAME[ev.key] || NAV_BY_NAME[ev.code] || NAV_BY_CODE[ev.keyCode] || null;
 const MODAL_ORDER = ["confirm-modal", "death-modal", "victory-modal", "diff-modal", "settings-modal",
   "smith-modal", "merchant-modal", "skill-modal", "char-modal"];
 function activeBox() {
