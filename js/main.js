@@ -227,16 +227,17 @@ function renderCharModal() {
 
   const statList = document.getElementById("stat-list");
   statList.innerHTML = "";
+  // The words in brackets are hidden on the TV, where the stats sit in two columns
   const allocs = [
-    ["str", "STR (Sức mạnh)", st.str],
-    ["dex", "DEX (Nhanh nhẹn / Crit)", st.dex],
-    ["int", "INT (Phép thuật / Mana)", st.int],
-    ["vit", "VIT (Sinh lực / Giáp)", st.vit],
+    ["str", "STR", "(Sức mạnh)", st.str],
+    ["dex", "DEX", "(Nhanh nhẹn / Crit)", st.dex],
+    ["int", "INT", "(Phép thuật / Mana)", st.int],
+    ["vit", "VIT", "(Sinh lực / Giáp)", st.vit],
   ];
-  for (const [k, label, val] of allocs) {
+  for (const [k, label, hint, val] of allocs) {
     const row = document.createElement("div");
-    row.className = "stat-row";
-    row.innerHTML = `<span>${label}</span><span><b>${val}</b> ${p.statPoints > 0 ? `<button class="btn-small" data-add="${k}">+</button>` : ""}</span>`;
+    row.className = `stat-row st-${k}`;
+    row.innerHTML = `<span>${label} <span class="st-hint">${hint}</span></span><span><b>${val}</b> ${p.statPoints > 0 ? `<button class="btn-small" data-add="${k}">+</button>` : ""}</span>`;
     statList.appendChild(row);
   }
   statList.querySelectorAll("[data-add]").forEach((btn) => {
@@ -244,15 +245,17 @@ function renderCharModal() {
   });
 
   const derived = [
-    ["Công (ATK)", st.atk],
-    ["Giáp (DEF)", st.def],
-    ["Chí mạng", `${st.crit}%`],
-    ["Tốc chạy", st.spd],
+    ["hp", "Máu", "(HP)", `${Math.ceil(p.hp)}/${st.maxHp}`, "#ff8a8a"],
+    ["mp", "Mana", "(MP)", `${Math.floor(p.mp)}/${st.maxMp}`, "#8ab8ff"],
+    ["atk", "Công", "(ATK)", st.atk],
+    ["def", "Giáp", "(DEF)", st.def],
+    ["crit", "Chí mạng", "", `${st.crit}%`],
+    ["spd", "Tốc chạy", "", st.spd],
   ];
-  for (const [label, val] of derived) {
+  for (const [k, label, hint, val, col] of derived) {
     const row = document.createElement("div");
-    row.className = "stat-row";
-    row.innerHTML = `<span style="color:#9a9080;">${label}</span><b>${val}</b>`;
+    row.className = `stat-row st-${k}`;
+    row.innerHTML = `<span style="color:${col || "#9a9080"};">${label} <span class="st-hint">${hint}</span></span><b>${val}</b>`;
     statList.appendChild(row);
   }
 
@@ -897,7 +900,7 @@ function closeBox(box) {
   else box.style.display = "none";
 }
 let focusEl = null, focusKey = null, focusBox = null;
-const focusables = (box) => [...box.querySelectorAll("button, input[type=range], .smith-row")]
+const focusables = (box) => [...box.querySelectorAll("button, input[type=range], .smith-row, .slot-box")]
   .filter((el) => !el.disabled && el.offsetParent !== null);
 // Something that still names the same button after its menu is redrawn
 const keyOf = (el) => (el.id ? "#" + el.id
@@ -908,7 +911,7 @@ function setFocus(el) {
   focusKey = el ? keyOf(el) : null;
   if (el) {
     el.classList.add("pad-focus");
-    (el.closest(".sk-row") || el).scrollIntoView({ block: "nearest", inline: "nearest" }); // a skill's + button brings its whole row into view
+    (el.closest(".sk-row, .item-card") || el).scrollIntoView({ block: "nearest", inline: "nearest" }); // a row's button brings the whole row into view
   }
 }
 // Keep a highlight inside the open menu, finding the same button again after the menu redraws itself
