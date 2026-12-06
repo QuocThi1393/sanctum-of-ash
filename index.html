@@ -172,21 +172,15 @@
     </div>
 
     <!-- DIFFICULTY MODAL (camp portal, after Địa Ngục is unlocked) -->
-    <div class="modal" id="diff-modal" data-pad-first="#diff-normal">
+    <div class="modal" id="diff-modal" data-pad-first="#dg-list .dg-first">
       <div class="modal-head">
-        <h2 class="modal-title">Chọn Độ Khó</h2>
+        <h2 class="modal-title">Chọn Hầm Ngục</h2>
         <button class="btn-small" id="btn-close-diff" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
       </div>
-      <div class="diff-grid">
-        <button class="diff-card" id="diff-normal">
-          <b>Thường</b>
-          <span>Độ khó gốc của hầm ngục.</span>
-        </button>
-        <button class="diff-card diff-hell" id="diff-hell">
-          <b>Địa Ngục</b>
-          <span>Quái và boss ×2 mọi chỉ số. Đồ rơi ×2 chỉ số, tỉ lệ Hiếm/Huyền Thoại ×2.</span>
-        </button>
-      </div>
+      <div class="set-row" id="dg-diff-row"><span>Độ khó</span>
+        <div class="seg"><button id="diff-normal" data-v="normal">Thường</button><button id="diff-hell" class="dg-hell" data-v="hell">Địa Ngục</button></div></div>
+      <p class="set-hint set-hint-row" id="dg-diff-hint">Địa Ngục: quái và boss ×2 mọi chỉ số. Đồ rơi ×2 chỉ số, tỉ lệ Hiếm/Huyền Thoại ×2.</p>
+      <div class="diff-grid" id="dg-list"></div>
     </div>
 
     <!-- VICTORY MODAL -->

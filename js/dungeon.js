@@ -18,7 +18,7 @@ export const FLOOR_THEMES = {
     torchTint: null,
   },
   1: {
-    name: "Tầng 1: Hầm Mộ Kẻ Sa Ngã",
+    name: "Hầm Mộ Kẻ Sa Ngã",
     bg: "#07070c",
     floorA: "#1d1b26",
     floorB: "#23212e",
@@ -31,7 +31,7 @@ export const FLOOR_THEMES = {
     torchTint: null,
   },
   2: {
-    name: "Tầng 2: Địa Đạo Băng Giá",
+    name: "Băng Ngục Vĩnh Dạ",
     bg: "#060912",
     floorA: "#182233",
     floorB: "#1e2a3e",
@@ -44,7 +44,7 @@ export const FLOOR_THEMES = {
     torchTint: ["#102048", "#1c48a8", "#3888ff", "#88ccff", "#e8f6ff"],
   },
   3: {
-    name: "Tầng 3: Ngai Vàng Tro Tàn",
+    name: "Ngai Vàng Tro Tàn",
     bg: "#0d0608",
     floorA: "#241316",
     floorB: "#2c171b",
@@ -57,7 +57,7 @@ export const FLOOR_THEMES = {
     torchTint: null,
   },
   4: {
-    name: "Tầng 4: Ngục Xích Huyết",
+    name: "Ngục Xích Huyết",
     bg: "#0c0507",
     floorA: "#2a1218",
     floorB: "#321620",

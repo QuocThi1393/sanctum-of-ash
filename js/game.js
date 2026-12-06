@@ -18,11 +18,16 @@ const DIFF = {
   mobHp: 3,           // normal monsters & elites: HP ×3
   mobCount: 2,        // monsters per room ×2
   bossMul: 3,         // bosses: HP, damage, move speed, attack speed ×3
-  bossEnrageMul: 5,   // bosses below 50% HP: damage, move speed, attack speed ×5
+  bossEnrageMul: 3.9, // bosses below 50% HP: damage, move speed, attack speed ×3.9 (30% above a normal boss)
   hellMul: 2,         // Địa Ngục difficulty: every monster & boss stat ×2 (items dropped ×2 too)
   gearDropMul: 0.5,   // item drop chances ×0.5 (monsters, elites, bosses, chests)
   forgeCost: 900,     // gold to forge a random item at the camp altar
 };
+// Highest level a hero can reach (no more EXP after it)
+export const MAX_LEVEL = 30;
+// Tôi Luyện: a passive that opens once the five skills are at level 3; each point gives +5 STR, DEX, INT and VIT
+export const TEMPER_MAX = 15;
+export const TEMPER_PER = 5;
 // Skill levels 1–3: damage multiplier and cooldown multiplier
 // Two lines each boss says before the fight (the last button reads "Chiến đấu")
 const BOSS_LINES = {
@@ -131,7 +136,7 @@ export class Game {
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
       "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp"];
-    const data = { classId: p.classId, highestFloor: this.highestFloor, player: {} };
+    const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
     try { localStorage.setItem(SAVE_PREFIX + p.classId, JSON.stringify(data)); } catch { /* storage unavailable */ }
     this.lastSave = performance.now();
@@ -185,6 +190,7 @@ export class Game {
     };
 
     this.highestFloor = 1;
+    this.cleared = 0; // dungeons 1–4 whose boss is down: the next one can be chosen at the camp portal
     this.difficulty = "normal";
     if (opts.continueSave) {
       try {
@@ -193,6 +199,7 @@ export class Game {
           Object.assign(this.player, s.player);
           this.player.equipped = { weapon: null, armor: null, relic: null, relic2: null, ...s.player.equipped };
           this.highestFloor = s.highestFloor || 1;
+          this.cleared = s.cleared ?? Math.max(0, Math.min(4, this.highestFloor - 1)); // older saves: reaching a floor means the boss before it fell
           const uids = [...this.player.inventory, ...Object.values(this.player.equipped)].filter(Boolean).map((i) => i.uid);
           setNextItemId(Math.max(0, ...uids) + 1);
         }
@@ -227,10 +234,11 @@ export class Game {
       if (item.upLv && up) eq[up] = (eq[up] || 0) + upgradeBonus(item);
     }
 
-    const str = p.str + eq.str;
-    const dex = p.dex + eq.dex;
-    const int = p.int + eq.int;
-    const vit = p.vit + eq.vit;
+    const temper = (p.skillLv.temper || 0) * TEMPER_PER; // Tôi Luyện
+    const str = p.str + eq.str + temper;
+    const dex = p.dex + eq.dex + temper;
+    const int = p.int + eq.int + temper;
+    const vit = p.vit + eq.vit + temper;
 
     const maxHp = Math.round(b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + eq.hp);
     const maxMp = Math.round(b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp);
@@ -498,12 +506,19 @@ export class Game {
 
   learnSkill(slot) {
     const p = this.player;
-    if (!p || p.skillPoints <= 0 || (p.skillLv[slot] || 0) >= 3) return;
+    if (!p || p.skillPoints <= 0) return;
+    if (slot === "temper" ? !this.temperOpen() || (p.skillLv.temper || 0) >= TEMPER_MAX : (p.skillLv[slot] || 0) >= 3) return;
     p.skillLv[slot] = (p.skillLv[slot] || 0) + 1;
     p.skillPoints--;
     sfx.levelUp();
     this.pushHud(true);
     this.saveGame();
+  }
+
+  // Tôi Luyện can be raised once every one of the five skills is at level 3
+  temperOpen() {
+    const p = this.player;
+    return !!p && Object.keys(p.cls.skills).every((s) => (p.skillLv[s] || 0) >= 3);
   }
 
   tryMovePlayer(dx, dy) {
@@ -877,6 +892,10 @@ export class Game {
       const bossGear = Math.max(1, Math.round(2 * DIFF.gearDropMul));
       for (let i = 0; i < bossGear; i++) this.dropGear(e.x - 14 + i * 28, e.y - 2, "boss");
 
+      // The next dungeon can now be chosen at the camp portal
+      const fn = this.floor.floorNum;
+      if (fn >= 1 && fn <= 4 && fn > this.cleared) this.cleared = fn;
+
       // Unlock the floor's portal(s)
       if (this.floor.portal && !this.floor.portal.active) {
         this.activatePortal(this.floor.portal);
@@ -884,7 +903,7 @@ export class Game {
         const kind = this.floor.portal.kind;
         if (kind === "end") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng vàng: kết thúc · Cổng tím: Hang Ma Khẩu`, "#ffd94a");
         else if (kind === "camp") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng về lửa trại đã mở!`);
-        else this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng sang tầng tiếp theo đã mở!`);
+        else this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng sang hầm kế tiếp đã mở!`);
       }
       if (e.kind === "boss_beast" && !this.meta.hellUnlocked) {
         this.meta.hellUnlocked = true;
@@ -911,6 +930,7 @@ export class Game {
 
   gainExp(amount) {
     const p = this.player;
+    if (p.level >= MAX_LEVEL) return;
     p.exp += amount;
     this.fx.addText(p.x, p.y - 24, `+${amount} EXP`, "#b89eff");
     while (p.exp >= p.nextExp) {
@@ -926,7 +946,9 @@ export class Game {
       this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.6);
       this.fx.addText(p.x, p.y - 34, `LEVEL ${p.level}!`, "#ffd94a", true);
       this.ui.toast?.(`Lên cấp ${p.level}! +3 điểm tiềm năng (bấm I) và +1 điểm kỹ năng (bấm K).`);
+      if (p.level >= MAX_LEVEL) p.exp = 0;
       this.saveGame();
+      if (p.level >= MAX_LEVEL) break;
     }
     this.pushHud(true);
   }
@@ -1054,9 +1076,9 @@ export class Game {
       return;
     }
     if (this.floor.floorNum === 0) {
-      // Camp portal: pick a difficulty once Địa Ngục is unlocked
-      if (this.meta.hellUnlocked && this.ui.chooseDifficulty) this.ui.chooseDifficulty();
-      else this.enterDungeon("normal");
+      // Camp portal: choose a dungeon (each opens once the boss before it falls) and, once unlocked, Địa Ngục
+      if ((this.cleared > 0 || this.meta.hellUnlocked) && this.ui.chooseDungeon) this.ui.chooseDungeon();
+      else this.enterDungeon("normal", 1);
       return;
     }
     sfx.holy();
@@ -1064,10 +1086,10 @@ export class Game {
     this.ui.toast?.(pt.kind === "camp" ? "Đã trở về Doanh Trại Lửa Trại" : `Tiến vào ${this.floor.name}`);
   }
 
-  enterDungeon(difficulty) {
+  enterDungeon(difficulty, floorNum = 1) {
     this.difficulty = difficulty === "hell" && this.meta.hellUnlocked ? "hell" : "normal";
     sfx.holy();
-    this.loadFloor(1);
+    this.loadFloor(Math.max(1, Math.min(floorNum, this.cleared + 1, 4)));
     this.ui.toast?.(`Tiến vào ${this.floor.name}`);
   }
 
@@ -1665,8 +1687,8 @@ export class Game {
       if (pt.kind === "end") prompt = "[F] Cổng Kết Thúc — hoàn thành game";
       else if (pt.kind === "lair") prompt = "[F] Vào Hang Ma Khẩu";
       else if (pt.kind === "camp") prompt = "[F] Về Doanh Trại Lửa Trại";
-      else if (this.floor.floorNum === 0) prompt = this.meta.hellUnlocked ? "[F] Vào Hầm Ngục (chọn độ khó)" : "[F] Vào Hầm Ngục";
-      else prompt = `[F] Bước vào Cổng → Tầng ${pt.targetFloor}`;
+      else if (this.floor.floorNum === 0) prompt = this.cleared > 0 || this.meta.hellUnlocked ? "[F] Vào Hầm Ngục (chọn hầm)" : "[F] Vào Hầm Ngục";
+      else prompt = `[F] Bước vào Cổng → ${FLOOR_THEMES[pt.targetFloor]?.name || "hầm kế tiếp"}`;
     }
     if (!prompt && this.floor.backPortal && Math.hypot(this.floor.backPortal.x - p.x, this.floor.backPortal.y - p.y) < 34) {
       prompt = "[F] Quay về Doanh Trại Lửa Trại";

@@ -634,6 +634,8 @@ html, body {
 .sk-body { flex: 1; min-width: 0; font-size: 12px; }
 .sk-name { font-weight: bold; color: #eee4d0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .sk-mp { font-size: 10px; font-weight: normal; color: #6bc2ff; }
+.sk-lv { font-size: 10px; font-weight: normal; color: var(--muted); }
+.sk-key.sk-passive { color: #c8a8ff; border-color: #5a4680; }
 .sk-desc { color: var(--muted); font-size: 11px; margin: 2px 0 4px; line-height: 1.35; }
 .sk-now { color: #9fe08a; font-size: 11px; }
 .sk-now.off { color: #8a8094; }
@@ -685,6 +687,16 @@ body.gfx-low #btn-skill.has-points { animation: none; box-shadow: 0 0 7px rgba(2
 .diff-card.diff-hell { border-color: #6a1a1a; background: linear-gradient(180deg, #2a0d10, #140709); }
 .diff-card.diff-hell b { color: #ff5a3a; }
 .diff-card.diff-hell:hover { border-color: #ff5a3a; box-shadow: 0 0 16px rgba(255, 70, 40, 0.35); }
+/* Dungeon chooser at the camp portal */
+.dg-card b { font-size: 16px; }
+.dg-card em { font-style: normal; font-size: 12px; }
+.dg-card em.ok { color: #7fe08a; }
+.dg-card em.next { color: #ffd452; }
+.dg-card.dg-next { border-color: #ffd452; background: #2a2014; }
+.dg-card[disabled] { cursor: default; background: #110d17; border-color: #2e2638; }
+.dg-card[disabled] b, .dg-card[disabled] span { color: #6f6680; }
+.seg button.dg-hell { color: #ff8a7a; border-color: #7a2a2a; }
+.seg button.dg-hell.on { color: #ff5a3a; border-color: #ff5a3a; background: #2a0d10; }
 
 #victory-modal { width: min(400px, 90vw); text-align: center; border-color: #ffd23f; }
 .victory-title { font-size: 26px; color: #ffd23f; text-shadow: 0 0 12px rgba(255, 200, 60, 0.6); margin-bottom: 6px; }

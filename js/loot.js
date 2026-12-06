@@ -57,10 +57,10 @@ export function itemLabel(it) {
 export const DUST_BY_RARITY = { common: 2, magic: 5, rare: 8, legendary: 11 };
 export const UP_MAX = 10;
 const RAR_MUL = { common: 1.0, magic: 1.25, rare: 1.55, legendary: 2.1 };
-// Share of the item's own main stat added at +1 … +10 (+10 = +120%)
-const UP_PCT = [0, 0.08, 0.16, 0.25, 0.35, 0.46, 0.58, 0.71, 0.85, 1.0, 1.2];
+// Share of the item's own main stat added at +1 … +10 (+10 = +180%)
+const UP_PCT = [0, 0.12, 0.24, 0.375, 0.525, 0.69, 0.87, 1.065, 1.275, 1.5, 1.8];
 const UP_RELIC_STATS = ["str", "dex", "int", "vit"];
-export const upgradeCost = (lv) => 12 + 6 * lv;          // dust to go from +lv to +lv+1 (12 … 66)
+export const upgradeCost = (lv) => 8 + 4 * lv;           // dust to go from +lv to +lv+1 (8 … 44)
 export const upgradeRate = (lv) => 1 - (0.5 * lv) / 9;   // success: 100% for +1 … 50% for +10
 // Weapons gain Công, armour gains HP, relics gain the attribute rolled on their first upgrade
 export function upgradeStat(it) {

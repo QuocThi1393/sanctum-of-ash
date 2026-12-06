@@ -1,5 +1,6 @@
 import { CLASSES } from "./classes.js";
-import { Game } from "./game.js";
+import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER } from "./game.js";
+import { FLOOR_THEMES } from "./dungeon.js";
 import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO_RIG } from "./sprites.js";
 import { formatItemStats, itemLabel, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
 import { sfx } from "./audio.js";
@@ -109,7 +110,8 @@ const game = new Game(canvas, minimap, {
     }
   },
   showDialog: showBossDialog,
-  chooseDifficulty() {
+  chooseDungeon() {
+    renderDungeonChooser();
     diffModal.style.display = "block";
   },
   onVictory({ time, level, kills, difficulty }) {
@@ -145,9 +147,10 @@ const game = new Game(canvas, minimap, {
     setText("btn-hp-pot", `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`);
     setText("btn-mp-pot", `[${keyName("2", "RB")}] Mana: ${player.mpPotions}`);
 
-    const expPct = Math.min(100, (player.exp / player.nextExp) * 100);
+    const maxed = player.level >= MAX_LEVEL;
+    const expPct = maxed ? 100 : Math.min(100, (player.exp / player.nextExp) * 100);
     setStyle("exp-fill", "width", `${expPct.toFixed(1)}%`);
-    setText("exp-text", `Lv.${player.level} · EXP ${player.exp}/${player.nextExp}`);
+    setText("exp-text", maxed ? `Lv.${player.level} · Cấp tối đa` : `Lv.${player.level} · EXP ${player.exp}/${player.nextExp}`);
 
     // Boss bar
     const bossBar = document.getElementById("boss-bar");
@@ -485,6 +488,23 @@ function renderSkillModal() {
     `;
     list.appendChild(row);
   }
+  // Tôi Luyện: passive, opens when the five skills above are at level 3
+  const tLv = p.skillLv.temper || 0, tOpen = game.temperOpen();
+  const tRow = document.createElement("div");
+  tRow.className = tOpen ? "sk-row" : "sk-row unlearned";
+  const tInfo = !tOpen ? `<div class="sk-now off">Mở khi 5 kỹ năng đều đạt cấp 3</div>`
+    : (tLv ? `<div class="sk-now">Hiện tại: +${tLv * TEMPER_PER} mỗi chỉ số</div>` : "") +
+      (tLv < TEMPER_MAX ? `<div class="sk-next">Cấp ${tLv + 1}: +${(tLv + 1) * TEMPER_PER} mỗi chỉ số</div>` : `<div class="sk-next max">Đã đạt cấp tối đa</div>`);
+  tRow.innerHTML = `
+      <span class="sk-key sk-passive">Bị động</span>
+      <div class="sk-body">
+        <div class="sk-name">Tôi Luyện <span class="sk-lv">Cấp ${tLv}/${TEMPER_MAX}</span></div>
+        <div class="sk-desc">Mỗi điểm +${TEMPER_PER} STR, DEX, INT, VIT.</div>
+        ${tInfo}
+      </div>
+      <button class="btn-gold sk-add" data-learn="temper" ${tOpen && p.skillPoints > 0 && tLv < TEMPER_MAX ? "" : "disabled"} title="Nâng cấp">+</button>
+    `;
+  list.appendChild(tRow);
   list.querySelectorAll("[data-learn]").forEach((b) =>
     b.addEventListener("click", () => {
       game.learnSkill(b.dataset.learn);
@@ -681,14 +701,39 @@ document.getElementById("btn-mp-auto").addEventListener("click", () => game.cycl
 document.getElementById("btn-skill").addEventListener("click", toggleSkillModal);
 document.getElementById("btn-close-skill").addEventListener("click", () => (skillModal.style.display = "none"));
 document.getElementById("btn-close-diff").addEventListener("click", () => (diffModal.style.display = "none"));
-document.getElementById("diff-normal").addEventListener("click", () => {
-  diffModal.style.display = "none";
-  game.enterDungeon("normal");
-});
-document.getElementById("diff-hell").addEventListener("click", () => {
-  diffModal.style.display = "none";
-  game.enterDungeon("hell");
-});
+// Camp portal: pick the difficulty (once Địa Ngục is unlocked), then one of the dungeons opened so far
+const DUNGEONS = [[1, "Vaelgor"], [2, "Malakor"], [3, "Ignis"], [4, "Meshifto"]];
+let dgDifficulty = "normal";
+function renderDungeonChooser() {
+  const hell = game.meta.hellUnlocked;
+  if (!hell) dgDifficulty = "normal";
+  document.getElementById("dg-diff-row").style.display = hell ? "" : "none";
+  document.getElementById("dg-diff-hint").style.display = hell ? "" : "none";
+  for (const b of document.querySelectorAll("#dg-diff-row button")) b.classList.toggle("on", b.dataset.v === dgDifficulty);
+  const list = document.getElementById("dg-list");
+  list.innerHTML = "";
+  for (const [n, boss] of DUNGEONS) {
+    const open = n <= game.cleared + 1, beaten = n <= game.cleared;
+    const b = document.createElement("button");
+    b.className = "diff-card dg-card" + (open && !beaten ? " dg-next" : "") + (n === Math.min(game.cleared + 1, 4) ? " dg-first" : ""); // the pad starts on the furthest open one
+    b.dataset.floor = n;
+    b.disabled = !open;
+    b.innerHTML = open
+      ? `<b>${n} · ${FLOOR_THEMES[n].name}</b><span>Boss: ${boss}</span><em class="${beaten ? "ok" : "next"}">${beaten ? "Đã hạ boss" : "Đang tới đây"}</em>`
+      : `<b>🔒 ${n} · ${FLOOR_THEMES[n].name}</b><span>Hạ ${DUNGEONS[n - 2][1]} để mở</span>`;
+    b.addEventListener("click", () => {
+      diffModal.style.display = "none";
+      game.enterDungeon(dgDifficulty, n);
+    });
+    list.appendChild(b);
+  }
+}
+for (const b of document.querySelectorAll("#dg-diff-row button")) {
+  b.addEventListener("click", () => {
+    dgDifficulty = b.dataset.v;
+    renderDungeonChooser();
+  });
+}
 document.getElementById("btn-victory-camp").addEventListener("click", () => {
   victoryModal.style.display = "none";
   game.finishVictory();
@@ -863,7 +908,7 @@ function setFocus(el) {
   focusKey = el ? keyOf(el) : null;
   if (el) {
     el.classList.add("pad-focus");
-    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    (el.closest(".sk-row") || el).scrollIntoView({ block: "nearest", inline: "nearest" }); // a skill's + button brings its whole row into view
   }
 }
 // Keep a highlight inside the open menu, finding the same button again after the menu redraws itself
