@@ -134,8 +134,16 @@ const game = new Game(canvas, minimap, {
 
     const hpPct = Math.max(0, Math.min(100, (player.hp / stats.maxHp) * 100));
     const mpPct = Math.max(0, Math.min(100, (player.mp / stats.maxMp) * 100));
-    setStyle("hp-fill", "height", `${hpPct.toFixed(1)}%`);
-    setStyle("mp-fill", "height", `${mpPct.toFixed(1)}%`);
+    // Orb levels in whole art px (2 screen px each, 40 in the orb); --sy puts the surface line's row under the level
+    for (const [id, pct] of [["hp-fill", hpPct], ["mp-fill", mpPct]]) {
+      const h = (pct > 0 ? Math.max(1, Math.round((pct / 100) * 40)) : 0) * 2;
+      const el = document.getElementById(id);
+      if (el.dataset.h !== String(h)) {
+        el.dataset.h = h;
+        el.style.height = `${h}px`;
+        el.style.setProperty("--sy", `${h - 80}px`);
+      }
+    }
     setText("hp-val", `${Math.ceil(player.hp)}/${stats.maxHp}`);
     setText("mp-val", `${Math.floor(player.mp)}/${stats.maxMp}`);
     setText("btn-hp-pot", `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`);

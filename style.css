@@ -313,13 +313,13 @@ html, body {
 
 .orb {
   position: relative;
-  width: 78px;
-  height: 78px;
-  border-radius: 50%;
-  border: 3px solid var(--border-hi);
-  background: #120b14;
+  width: 80px;
+  height: 80px;
+  /* pixel art from assets/hud (40 × 40, shown 2×): the empty glass in its gold rim */
+  background: url("assets/hud/orb_empty.png") 0 0 / 80px 80px;
+  image-rendering: pixelated;
   overflow: hidden;
-  box-shadow: inset 0 0 16px #000, 0 4px 16px rgba(0, 0, 0, 0.8);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.85));
 }
 
 .orb-fill {
@@ -327,19 +327,27 @@ html, body {
   left: 0;
   right: 0;
   bottom: 0;
-  transition: height 0.1s linear;
+  image-rendering: pixelated;
 }
 
-.orb-hp .orb-fill { background: linear-gradient(180deg, #ff4054, #8c0c19); }
-.orb-mp .orb-fill { background: linear-gradient(180deg, #4ca8ff, #10368a); }
-
-.orb-gloss {
+/* the full orb shows from the bottom up to the level (whole art px, set in main.js), with a lighter line on top */
+.orb-hp .orb-fill { background: url("assets/hud/orb_hp.png") center bottom / 80px 80px; }
+.orb-mp .orb-fill { background: url("assets/hud/orb_mp.png") center bottom / 80px 80px; }
+.orb-fill::before {
+  content: "";
   position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.28), transparent 55%);
-  pointer-events: none;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background-size: 80px 80px;
+  background-position: 0 var(--sy, 0px);
+  image-rendering: pixelated;
 }
+.orb-hp .orb-fill::before { background-image: url("assets/hud/surf_hp.png"); }
+.orb-mp .orb-fill::before { background-image: url("assets/hud/surf_mp.png"); }
+
+.orb-gloss { display: none; }
 
 .orb-val {
   position: absolute;
@@ -353,31 +361,34 @@ html, body {
 }
 
 .center-bar {
-  background: var(--panel);
-  border: 2px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 10px;
+  /* pixel art from assets/hud (182 × 48, shown 2×): gold-framed panel, 5 sunk slots, the EXP track */
+  width: 364px;
+  height: 96px;
+  box-sizing: border-box;
+  background: url("assets/hud/bar.png") 0 0 / 364px 96px;
+  image-rendering: pixelated;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
   pointer-events: auto;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.85);
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.85));
 }
 
 .skill-row {
   display: flex;
   gap: 6px;
   align-items: center;
+  height: 56px;
 }
 
 .skill-slot {
   position: relative;
   width: 64px;
-  height: 54px;
+  height: 56px;
+  box-sizing: border-box;
   padding: 13px 3px 11px;
-  background: #1a1424;
-  border: 1px solid #594322;
-  border-radius: 4px;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -386,7 +397,7 @@ html, body {
   overflow: hidden;
 }
 
-.skill-slot:hover { border-color: var(--border-hi); }
+.skill-slot:hover { box-shadow: inset 0 0 0 2px var(--border-hi); }
 
 .skill-key {
   position: absolute;
@@ -428,16 +439,18 @@ html, body {
 
 .exp-track {
   position: relative;
-  height: 11px;
-  background: #0d0a12;
-  border: 1px solid #3c2e1c;
-  border-radius: 3px;
+  margin-top: 8px;
+  width: 344px;
+  height: 12px;
+  box-sizing: border-box;
+  padding: 2px;
   overflow: hidden;
 }
 
 .exp-fill {
   height: 100%;
-  background: linear-gradient(90deg, #754ad9, #c488ff);
+  background: url("assets/hud/exp_fill.png") 0 0 / 340px 8px;
+  image-rendering: pixelated;
 }
 
 .exp-text {
@@ -647,7 +660,7 @@ html, body {
 .pip { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #c89a3a; background: #120e18; display: inline-block; }
 .pip.on { background: #ffd452; box-shadow: 0 0 4px #ffb02e; }
 
-.skill-slot.locked { background: #110d16; border-color: #3a3040; }
+.skill-slot.locked { background: url("assets/hud/slot_locked.png") 0 0 / 64px 56px; image-rendering: pixelated; }
 .skill-slot.locked .skill-label, .skill-slot.locked .skill-key, .skill-slot.locked .skill-cost { opacity: 0.4; }
 .skill-lock { position: absolute; top: 2px; right: 4px; font-size: 8.5px; color: #b8a8c8; }
 .skill-slot .pips { position: absolute; bottom: 3px; left: 4px; gap: 2px; }
@@ -884,8 +897,8 @@ body.big-ui .floor-sub, body.big-ui .class-role, body.big-ui .class-skills { fon
   .sk-row { padding: 5px 8px; margin-bottom: 4px; }
   #dialog-modal { bottom: 96px; }
 }
-body.big-ui .skill-slot { width: 76px; }
-body.big-ui .skill-label { font-size: 10.5px; }
+body.big-ui .skill-slot { width: 64px; }
+body.big-ui .skill-label { font-size: 9.5px; }
 
 /* Túi & Chỉ Số on the TV (Cỡ chữ: Lớn): one screen tall, smaller text, each column scrolls on its own,
    stats in two columns, buttons under the item name */

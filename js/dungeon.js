@@ -114,6 +114,9 @@ export function generateFloor(floorNum, opts = {}) {
     [[11, 8], [34, 8], [11, 21], [34, 21]].forEach(([px, py]) => {
       grid[py * cols + px] = 3;
     });
+    // Tiles under the props painted in assets/camp/camp.png: forge, weapon rack, stall, crates, tent, barrels, benches
+    [[8, 5, 3, 2], [14, 5, 3, 1], [17, 5, 5, 2], [27, 5, 2, 1], [36, 5, 4, 4], [7, 23, 2, 2], [21, 11, 4, 1], [21, 17, 4, 1]]
+      .forEach(([x, y, w, h]) => carve(x, y, w, h, 3));
 
     const spawn = { x: 14 * TILE, y: 15 * TILE };
     const campfire = { x: 23 * TILE, y: 14.5 * TILE };
@@ -126,7 +129,7 @@ export function generateFloor(floorNum, opts = {}) {
     const torches = [
       { x: 12 * TILE, y: 5 * TILE - 2, type: "brazier" },
       { x: 33 * TILE, y: 5 * TILE - 2, type: "brazier" },
-      { x: 20 * TILE, y: 5 * TILE - 2, type: "torch" },
+      { x: 22.5 * TILE, y: 5 * TILE - 2, type: "torch" },
       { x: 26 * TILE, y: 5 * TILE - 2, type: "torch" },
     ];
     const rooms = [{ x: 6, y: 5, w: 34, h: 20, cx: 23, cy: 15, type: "camp" }];

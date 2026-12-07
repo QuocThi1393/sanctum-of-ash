@@ -9,6 +9,23 @@ import { music } from "./music.js";
 import { painterFor } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
 
+// The camp painted with pixelcore (assets/camp/camp.png, the size of the camp map): once loaded it replaces the
+// camp's plain tiles. The fire, braziers, torches, portal, NPCs and their props are still drawn on top of it.
+const CAMP_ART = { pixels: null, game: null };
+if (typeof Image !== "undefined" && typeof document !== "undefined") {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    CAMP_ART.pixels = new Uint32Array(g.getImageData(0, 0, img.width, img.height).data.buffer);
+    const f = CAMP_ART.game?.floor;
+    if (f && f.floorNum === 0 && f.w === img.width && f.h === img.height) f.pixels = CAMP_ART.pixels;
+  };
+  img.src = "assets/camp/camp.png";
+}
+
 const VIEW_W = 480;
 const VIEW_H = 270;
 
@@ -313,6 +330,8 @@ export class Game {
 
   loadFloor(floorNum) {
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount });
+    CAMP_ART.game = this;
+    if (floorNum === 0 && CAMP_ART.pixels && CAMP_ART.pixels.length === this.floor.w * this.floor.h) this.floor.pixels = CAMP_ART.pixels;
     if (floorNum > this.highestFloor) this.highestFloor = floorNum;
     if (this.difficulty === "hell" && floorNum > 0) this.floor.name += " · Địa Ngục";
     this.fx.clearWorld();
