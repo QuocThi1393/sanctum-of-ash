@@ -48,6 +48,7 @@
       </div>
 
       <div id="toast-stack"></div>
+      <div id="quest-track" style="display:none;"></div>
       <div id="prompt-banner"></div>
 
       <div class="hud-bottom">
@@ -102,6 +103,7 @@
         <div>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <span style="font-size:13px; color:#f4d27a;">Túi Đồ (<span id="inv-count">0</span>/18)</span>
+            <button class="btn-small" id="inv-salvage-white">Phân giải đồ trắng</button>
             <span style="font-size:12px; color:#ffd452;">Vàng: <b id="inv-gold">0</b>G · <span style="color:#c8b6ff;">Bột: <b id="inv-dust">0</b></span></span>
           </div>
           <div class="inv-grid" id="inv-grid"></div>
@@ -137,6 +139,7 @@
         <button class="btn-gold" id="shop-hp">Bình Máu (+45% HP) — 25 Vàng</button>
         <button class="btn-gold" id="shop-mp">Bình Mana (+50% MP) — 20 Vàng</button>
       </div>
+      <button class="btn-gold" id="shop-greed" style="display:none; width:100%; margin-bottom:12px;">Price of Greed: +5% Máu và Mana tối đa vĩnh viễn — 100.000 Vàng</button>
       <h3 class="npc-h3">Bán trang bị</h3>
       <div class="inv-grid" id="merchant-list"></div>
       <button class="btn-small" id="shop-sell-common" style="padding:8px; width:100%; margin-top:8px;">Bán Toàn Bộ Đồ Thường</button>
@@ -209,7 +212,32 @@
         <div class="seg" id="set-big"><button data-v="off">Thường</button><button data-v="on">Lớn</button></div></div>
       <div class="set-row"><span>Tên nút tay cầm</span>
         <div class="seg" id="set-labels"><button data-v="auto">Tự nhận</button><button data-v="xbox">Xbox</button><button data-v="ps">PlayStation</button></div></div>
+      <div class="set-row"><span>Thành tựu</span>
+        <div class="seg"><button id="btn-open-collection">Bộ sưu tập Unique</button></div></div>
       <p class="set-hint">Tay cầm: cần trái hoặc D-pad chọn, trái/phải để kéo thanh âm lượng.</p>
+    </div>
+
+    <!-- UNIQUE COLLECTION (Cài đặt → Thành tựu): one of each Unique, shared by every hero on this device -->
+    <div class="modal" id="collection-modal" data-pad-first="#coll-list button">
+      <div class="modal-head">
+        <h2 class="modal-title">Bộ Sưu Tập Unique</h2>
+        <button class="btn-small" id="btn-close-collection" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
+      </div>
+      <div class="npc-sub"><span id="coll-count">Đã có 0/16</span><span>Chung cho mọi nhân vật · Unique cần cấp 15</span></div>
+      <div class="inv-grid coll-list" id="coll-list"></div>
+    </div>
+
+    <!-- CAMP NPC TALK: portrait, one line, buttons -->
+    <div class="modal" id="npc-modal" data-pad-first="#npc-btns .btn-gold">
+      <div class="npc-row">
+        <img id="npc-portrait" alt="">
+        <div class="npc-body">
+          <div class="npc-name" id="npc-name"></div>
+          <div class="npc-text" id="npc-text"></div>
+          <div class="npc-reward" id="npc-reward"></div>
+        </div>
+      </div>
+      <div class="dlg-btns" id="npc-btns"></div>
     </div>
 
     <!-- YES / NO BOX -->

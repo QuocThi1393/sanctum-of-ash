@@ -1,8 +1,8 @@
 import { CLASSES } from "./classes.js";
-import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeRow, POTION_MAX } from "./game.js";
+import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeCost, HAMMER } from "./game.js";
 import { FLOOR_THEMES } from "./dungeon.js";
 import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO_RIG } from "./sprites.js";
-import { formatItemStats, itemLabel, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
+import { formatItemStats, itemLabel, itemTag, itemExtras, UNIQUES, SLOT_LABEL, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
 import { sfx } from "./audio.js";
 import { music } from "./music.js";
 import { PadInput, PAD_LABELS } from "./gamepad.js";
@@ -99,15 +99,9 @@ const game = new Game(canvas, minimap, {
   openNpc(id) {
     charModal.style.display = "none";
     skillModal.style.display = "none";
-    if (id === "smith") {
-      merchantModal.style.display = "none";
-      smithModal.style.display = "block";
-      renderSmith();
-    } else {
-      smithModal.style.display = "none";
-      merchantModal.style.display = "block";
-      renderMerchant();
-    }
+    smithModal.style.display = "none";
+    merchantModal.style.display = "none";
+    talkTo(id);
   },
   showDialog: showBossDialog,
   chooseDungeon() {
@@ -145,6 +139,10 @@ const game = new Game(canvas, minimap, {
     setText("hp-val", `${Math.ceil(player.hp)}/${stats.maxHp}`);
     setText("mp-val", `${Math.floor(player.mp)}/${stats.maxMp}`);
     setText("btn-hp-pot", `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`);
+    const qt = player.quest === "active" ? "Nhiệm vụ: tìm Búa vàng của thợ rèn"
+      : player.quest === "have" ? "Nhiệm vụ: đem Búa vàng về cho Thợ Rèn" : "";
+    setText("quest-track", qt);
+    setStyle("quest-track", "display", qt ? "block" : "none");
     setText("btn-mp-pot", `[${keyName("2", "RB")}] Mana: ${player.mpPotions}`);
 
     const maxed = player.level >= MAX_LEVEL;
@@ -268,7 +266,7 @@ function renderCharModal() {
     div.className = "slot-box";
     if (it) {
       div.classList.add("has-icon");
-      div.innerHTML = `${it.icon ? `<img class="item-icon" src="assets/icons/${it.icon}.png" alt="" style="border-color:${it.color};">` : ""}<div><div style="color:${it.color}; font-weight:bold;">${label}: ${itemLabel(it)}</div><div class="item-stats">${formatItemStats(it.stats)}</div>${upLine(it)}</div>`;
+      div.innerHTML = `${it.icon ? `<img class="item-icon" src="assets/icons/${it.icon}.png" alt="" style="border-color:${it.color};">` : ""}<div><div style="color:${it.color}; font-weight:bold;">${label}: ${itemLabel(it)}</div><div class="item-tag${it.rarity === "unique" ? " uq" : ""}">${itemTag(it)}</div><div class="item-stats">${formatItemStats(it.stats)}</div>${itemExtras(it).map((x) => `<div class="${x.cls}">${x.text}</div>`).join("")}${upLine(it)}</div>`;
     } else {
       div.innerHTML = `<span style="color:#706878;">${label}: (Trống)</span>`;
     }
@@ -277,6 +275,14 @@ function renderCharModal() {
 
   const invGrid = document.getElementById("inv-grid");
   invGrid.innerHTML = "";
+  if (p.quest === "have") {
+    const q = document.createElement("div");
+    q.className = "item-card quest-card";
+    q.innerHTML = `<img class="item-icon" src="assets/icons/quest/hammer.png" alt="" style="border-color:#ffd23f;">
+      <div class="item-info"><div class="item-name" style="color:#ffd23f;">Búa vàng của thợ rèn</div>
+      <div class="item-tag">Vật phẩm nhiệm vụ</div><div class="item-stats">Đem về trả Thợ Rèn, hoặc bán cho Thương Nhân.</div></div>`;
+    invGrid.appendChild(q);
+  }
   if (p.inventory.length === 0) {
     invGrid.innerHTML = `<div style="color:#706878; font-size:12px;">Túi đồ trống. Đánh quái hoặc mở rương để kiếm trang bị!</div>`;
   } else {
@@ -285,17 +291,15 @@ function renderCharModal() {
       card.className = "item-card";
       card.innerHTML = `
         ${it.icon ? `<img class="item-icon" src="assets/icons/${it.icon}.png" alt="" style="border-color:${it.color};">` : ""}
-        <div class="item-info">
-          <div class="item-name" style="color:${it.color};">${itemLabel(it)} <small>· ${it.rarityName}</small></div>
-          <div class="item-stats">${formatItemStats(it.stats)}</div>
-          ${upLine(it)}
-        </div>
+        <div class="item-info">${itemInfo(it)}</div>
         <div class="item-btns">
           ${it.slot === "relic" && p.equipped.relic && p.equipped.relic2
             ? `<button class="btn-small" data-eq="${it.uid}" data-target="relic">Thay ô 1</button>
           <button class="btn-small" data-eq="${it.uid}" data-target="relic2">Thay ô 2</button>`
             : `<button class="btn-small" data-eq="${it.uid}">Mặc</button>`}
-          <button class="btn-small" data-salvage="${it.uid}">Phân giải +${salvageDust(it)} bột</button>
+          ${it.rarity === "unique" && !game.meta.collection[it.uniqueId]
+            ? `<button class="btn-small" data-collect="${it.uid}">Vào bộ sưu tập</button>`
+            : `<button class="btn-small" data-salvage="${it.uid}">Phân giải +${salvageDust(it)} bột</button>`}
         </div>
       `;
       invGrid.appendChild(card);
@@ -303,11 +307,14 @@ function renderCharModal() {
     invGrid.querySelectorAll("[data-eq]").forEach((b) =>
       b.addEventListener("click", () => game.equipItem(Number(b.dataset.eq), b.dataset.target))
     );
+    invGrid.querySelectorAll("[data-collect]").forEach((b) =>
+      b.addEventListener("click", () => game.collectionPut(Number(b.dataset.collect)))
+    );
     invGrid.querySelectorAll("[data-salvage]").forEach((b) =>
       b.addEventListener("click", async () => {
         const it = p.inventory.find((i) => i.uid === Number(b.dataset.salvage));
-        // Ask first for legendary or upgraded items
-        if (it && (it.rarity === "legendary" || it.upLv) && !(await askConfirm(`Phân giải ${itemLabel(it)}?`))) return;
+        // Ask first for legendary, Unique or upgraded items
+        if (it && (it.rarity === "legendary" || it.rarity === "unique" || it.upLv) && !(await askConfirm(`Phân giải ${itemLabel(it)}?`))) return;
         game.salvageItem(Number(b.dataset.salvage));
       })
     );
@@ -317,6 +324,13 @@ function renderCharModal() {
 function upLine(it) {
   const t = formatUpgrade(it);
   return t ? `<div class="item-up">${t}</div>` : "";
+}
+// Name, then "Lv 3 · Hiếm" (or Unique), stats, fixed and Unique lines, upgrade; red "Cần cấp 15" while the hero is too low
+function itemInfo(it, extra = "") {
+  const need = it.reqLv && game.player && game.player.level < it.reqLv ? ` <span class="item-req">Cần cấp ${it.reqLv}</span>` : "";
+  return `<div class="item-name" style="color:${it.color};">${itemLabel(it)}${extra}</div>
+    <div class="item-tag${it.rarity === "unique" ? " uq" : ""}">${itemTag(it)}${need}</div>
+    <div class="item-stats">${formatItemStats(it.stats)}</div>${itemExtras(it).map((x) => `<div class="${x.cls}">${x.text}</div>`).join("")}${upLine(it)}`;
 }
 
 function iconHtml(it, cls = "item-icon") {
@@ -332,7 +346,7 @@ function renderSmith() {
   if (!p) return;
   document.getElementById("smith-dust").textContent = p.dust || 0;
   document.getElementById("smith-gold").textContent = p.gold;
-  setText("smith-forge", `Rèn Trang Bị Ngẫu Nhiên — ${forgeRow(p.level).cost} Vàng`);
+  setText("smith-forge", `Rèn Trang Bị Ngẫu Nhiên — ${forgeCost(p)} Vàng`);
   const items = [
     ...Object.values(p.equipped).filter(Boolean).map((it) => ({ it, worn: true })),
     ...p.inventory.map((it) => ({ it, worn: false })),
@@ -381,8 +395,7 @@ function renderSmith() {
   const cells = (f) => Array.from({ length: UP_MAX }, (_, i) => `<td class="${i === lv ? "cur" : ""}">${f(i)}</td>`).join("");
   det.innerHTML = `
     <div class="smith-head">${iconHtml(it)}<div>
-      <div class="item-name" style="color:${it.color};">${itemLabel(it)} <small>· ${it.rarityName}</small></div>
-      <div class="item-stats">${formatItemStats(it.stats)}</div>${upLine(it)}
+      ${itemInfo(it)}
     </div></div>
     ${body}
     <table class="smith-table">
@@ -396,24 +409,126 @@ function renderSmith() {
   });
 }
 
+// ---------- Camp NPCs talk first: a portrait and one line, then the forge or the shop ----------
+const npcModal = document.getElementById("npc-modal");
+const NPC_NAME = { smith: "Thợ Rèn", merchant: "Thương Nhân" };
+const NPC_LINES = {
+  smithHello: ["Lò đang đỏ lửa. Cần rèn gì thì đưa đây.", "Đồ tốt phải được chăm. Mang bột tới, ta làm cho sắc hơn.", "Hầm ngục dạo này dữ lắm, giữ cái mạng mà về nhé."],
+  smithOffer: "Này, lữ khách! Hôm trước chạy trốn lũ quái, ta làm rơi cây búa vàng ở đâu đó trong hầm. Không có nó ta rèn chẳng ra hồn. Ngươi tìm giúp ta được không?",
+  smithWaiting: "Vẫn chưa thấy cây búa của ta à? Cứ hạ quái, thế nào nó cũng rơi ra.",
+  smithReturn: "Cây búa vàng của ta! Ngươi tìm được thật à? Đúng là người thật thà. Từ giờ rèn đồ ta lấy rẻ cho ngươi.",
+  smithAngry: ["Lại là ngươi, kẻ đem búa của ta đi bán. Rèn thì trả đủ tiền.", "Hừ! Cây búa đó theo ta hai mươi năm, vậy mà ngươi đem bán.", "Đừng nhìn ta. Muốn rèn thì nhanh lên."],
+  merchantHello: ["Hàng tốt, giá phải chăng! Ngươi cần gì?", "Bình máu, bình mana có đủ. Đồ cũ ta mua hết.", "Xuống hầm nhớ mang đủ bình, đừng để chết uổng."],
+  merchantOffer: "Ồ, cây búa vàng ròng kia đẹp quá! Bán cho ta đi, ta trả 50.000 vàng.",
+  merchantSold: "Hà hà, buôn bán thế mới gọi là buôn bán! Vàng của ngươi đây. À, ta vừa có món hàng hiếm: Price of Greed, 100.000 vàng, ngươi xem thử.",
+  merchantRefused: "Hả?! 50.000 vàng mà ngươi cũng không bán? Thôi được, đổi ý thì quay lại tìm ta.",
+};
+const anyOf = (a) => a[(Math.random() * a.length) | 0];
+const vnNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+// buttons: [label, action] pairs; the last one is the main (gold) button
+function npcSay(id, face, text, buttons, reward = "") {
+  document.getElementById("npc-portrait").src = `assets/npc/${id}_${face}.png`;
+  document.getElementById("npc-name").textContent = NPC_NAME[id];
+  document.getElementById("npc-text").textContent = `"${text}"`;
+  const rw = document.getElementById("npc-reward");
+  rw.textContent = reward;
+  rw.style.display = reward ? "" : "none";
+  const box = document.getElementById("npc-btns");
+  box.innerHTML = "";
+  buttons.forEach(([label, act], i) => {
+    const b = document.createElement("button");
+    b.className = i === buttons.length - 1 ? "btn-gold" : "btn-small";
+    b.textContent = label;
+    b.addEventListener("click", () => {
+      npcModal.style.display = "none";
+      act?.();
+    });
+    box.appendChild(b);
+  });
+  npcModal.style.display = "block";
+}
+function openShop(id) {
+  if (id === "smith") {
+    smithModal.style.display = "block";
+    renderSmith();
+  } else {
+    merchantModal.style.display = "block";
+    renderMerchant();
+  }
+}
+// What the smith or the merchant says depends on the Búa vàng quest
+function talkTo(id) {
+  const q = game.player.quest;
+  const shop = () => openShop(id);
+  if (id === "smith") {
+    if (q === "none") return npcSay("smith", "neutral", NPC_LINES.smithOffer, [["Để sau", shop], ["Nhận nhiệm vụ", () => { game.acceptQuest(); shop(); }]]);
+    if (q === "active") return npcSay("smith", "neutral", NPC_LINES.smithWaiting, [["Đóng"], ["Rèn đồ", shop]]);
+    if (q === "have") {
+      return npcSay("smith", "happy", NPC_LINES.smithReturn, [["Để sau", shop], ["Trả búa", () => { game.returnHammer(); shop(); }]],
+        `Trả búa: +${vnNum(HAMMER.returnGold)} vàng · giá rèn giảm · The Reward for Honesty: +5% Máu và Mana tối đa vĩnh viễn`);
+    }
+    if (q === "sold") return npcSay("smith", "angry", anyOf(NPC_LINES.smithAngry), [["Đóng"], ["Rèn đồ", shop]]);
+    return npcSay("smith", "neutral", anyOf(NPC_LINES.smithHello), [["Đóng"], ["Rèn đồ", shop]]);
+  }
+  if (q === "have") {
+    return npcSay("merchant", "neutral", NPC_LINES.merchantOffer, [
+      ["Không bán", () => npcSay("merchant", "surprised", NPC_LINES.merchantRefused, [["Đóng"], ["Mua bán", shop]])],
+      [`Bán ${vnNum(HAMMER.sellGold)} vàng`, () => {
+        game.sellHammer();
+        npcSay("merchant", "happy", NPC_LINES.merchantSold, [["Mua bán", shop]], `+${vnNum(HAMMER.sellGold)} vàng · cửa hàng mở bán Price of Greed (1 lần)`);
+      }],
+    ]);
+  }
+  return npcSay("merchant", "neutral", anyOf(NPC_LINES.merchantHello), [["Đóng"], ["Mua bán", shop]]);
+}
+
+// ---------- Unique collection (Cài đặt → Thành tựu) ----------
+const collModal = document.getElementById("collection-modal");
+function renderCollection() {
+  const st = game.collectionStatus();
+  const list = document.getElementById("coll-list");
+  list.innerHTML = "";
+  let n = 0;
+  for (const u of UNIQUES) {
+    const item = game.meta.collection[u.id];
+    if (item) n++;
+    const s = st[u.id];
+    const where = s && s.state === "worn" ? `Đang mặc · ${s.who}` : s && s.state === "bag" ? `Trong túi · ${s.who}` : "Chưa có";
+    const row = document.createElement("div");
+    row.className = "item-card coll-row" + (item ? "" : " dim");
+    row.innerHTML = `<img class="item-icon" src="assets/icons/${u.icon}.png" alt="" style="border-color:${item ? "#ff3b3b" : "#3c3048"};">
+      <div class="item-info">${item ? itemInfo(item)
+        : `<div class="item-name">${u.name}</div><div class="item-tag">${SLOT_LABEL[u.slot]} · ${where}</div><div class="item-uq">${u.text}</div>`}</div>
+      ${item && game.player ? `<div class="item-btns"><button class="btn-small" data-take="${u.id}">Lấy ra</button></div>` : ""}`;
+    list.appendChild(row);
+  }
+  document.getElementById("coll-count").textContent = `Đã có ${n}/16`;
+  list.querySelectorAll("[data-take]").forEach((b) =>
+    b.addEventListener("click", () => {
+      game.collectionTake(b.dataset.take);
+      renderCollection();
+    })
+  );
+}
+
 // ---------- Merchant: buy potions, sell gear ----------
 function renderMerchant() {
   const p = game.player;
   if (!p) return;
   document.getElementById("merchant-gold").textContent = p.gold;
+  const greed = document.getElementById("shop-greed");
+  greed.style.display = p.quest === "sold" && !p.greed ? "" : "none";
+  greed.disabled = p.gold < HAMMER.greedPrice;
   const list = document.getElementById("merchant-list");
   list.innerHTML = p.inventory.length ? "" : `<div class="smith-empty">Túi đồ trống.</div>`;
   for (const it of p.inventory) {
     const card = document.createElement("div");
     card.className = "item-card";
     card.innerHTML = `${iconHtml(it)}
-      <div class="item-info">
-        <div class="item-name" style="color:${it.color};">${itemLabel(it)} <small>· ${it.rarityName}</small></div>
-        <div class="item-stats">${formatItemStats(it.stats)}</div>${upLine(it)}
-      </div>
+      <div class="item-info">${itemInfo(it)}</div>
       <div class="item-btns"><button class="btn-small" data-sell="${it.uid}">Bán +${it.price}G</button></div>`;
     card.querySelector("[data-sell]").addEventListener("click", async () => {
-      if ((it.rarity === "legendary" || it.upLv) && !(await askConfirm(`Bán ${itemLabel(it)}?`))) return;
+      if ((it.rarity === "legendary" || it.rarity === "unique" || it.upLv) && !(await askConfirm(`Bán ${itemLabel(it)}?`))) return;
       game.sellItem(it.uid);
       renderMerchant();
     });
@@ -754,6 +869,16 @@ document.getElementById("shop-hp").addEventListener("click", () => game.buyShop(
 document.getElementById("shop-mp").addEventListener("click", () => game.buyShop("mp_pot"));
 document.getElementById("smith-forge").addEventListener("click", () => game.buyShop("gacha_gear"));
 document.getElementById("shop-sell-common").addEventListener("click", () => game.buyShop("sell_common"));
+document.getElementById("shop-greed").addEventListener("click", () => {
+  game.buyShop("greed");
+  renderMerchant();
+});
+document.getElementById("inv-salvage-white").addEventListener("click", async () => {
+  const list = game.player.inventory.filter((it) => it.rarity === "common" && !it.upLv);
+  if (!list.length) return showToast("Không có đồ trắng nào để phân giải.");
+  const dust = list.reduce((a, it) => a + salvageDust(it), 0);
+  if (await askConfirm(`Phân giải ${list.length} món đồ trắng, nhận ${dust} bột?`)) game.salvageWhite();
+});
 document.getElementById("btn-revive").addEventListener("click", () => {
   deathModal.style.display = "none";
   game.reviveAtCamp();
@@ -860,6 +985,12 @@ document.getElementById("btn-char-settings").addEventListener("click", () => {
   toggleSettings();
 });
 document.getElementById("btn-close-settings").addEventListener("click", () => (settingsModal.style.display = "none"));
+document.getElementById("btn-open-collection").addEventListener("click", () => {
+  settingsModal.style.display = "none";
+  renderCollection();
+  collModal.style.display = "block";
+});
+document.getElementById("btn-close-collection").addEventListener("click", () => (collModal.style.display = "none"));
 applyBigUi();
 applyGfx();
 applyFps();
@@ -886,7 +1017,7 @@ document.getElementById("confirm-no").addEventListener("click", () => answerConf
 const NAV_BY_NAME = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", NumpadEnter: "enter", Select: "enter" };
 const NAV_BY_CODE = { 37: "left", 38: "up", 39: "right", 40: "down", 13: "enter", 23: "enter" };
 const navKey = (ev) => NAV_BY_NAME[ev.key] || NAV_BY_NAME[ev.code] || NAV_BY_CODE[ev.keyCode] || null;
-const MODAL_ORDER = ["confirm-modal", "death-modal", "victory-modal", "diff-modal", "settings-modal",
+const MODAL_ORDER = ["confirm-modal", "death-modal", "victory-modal", "npc-modal", "diff-modal", "collection-modal", "settings-modal",
   "smith-modal", "merchant-modal", "skill-modal", "char-modal"];
 function activeBox() {
   for (const id of MODAL_ORDER) {

@@ -2,7 +2,7 @@ import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
 import { FxManager, FX_LIB } from "./fxManager.js";
 import { HERO_SPRITES, MONSTER_SPRITES, PROP_SPRITES, drawCompiledSprite, drawHeldWeapon, swingAngle, HERO_RIG, MONSTER_RIG, DROP_ICONS, loadDropIcons, NPC_SPRITES, NPC_RIG } from "./sprites.js";
-import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, setNextItemId, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust } from "./loot.js";
+import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust } from "./loot.js";
 import { sfx } from "./audio.js";
 import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
@@ -30,18 +30,26 @@ const DIFF = {
   gearDropMul: 0.5,   // item drop chances ×0.5 (monsters, elites, bosses, chests)
 };
 // Forging at the camp: price and the chance of each item level, by the hero's level.
-// Item levels for now: Lv 1 = gear of Hầm 1 – 3, Lv 2 = Hầm 4 and Hang Ma Khẩu, Lv 3 and Lv 4 = the same in Địa Ngục
-// (the Unique share counts as Lv 4 until Unique items exist). The rarity rolls like a chest in the deepest dungeon reached.
+// Item levels: Lv 1 = gear of Hầm 1 – 3, Lv 2 = Hầm 4 and Hang Ma Khẩu, Lv 3 and Lv 4 = the same in Địa Ngục; the last share is a Unique.
+// The rarity rolls like a chest in the deepest dungeon reached.
 export const FORGE = [
-  { upTo: 5, cost: 300, lv: [60, 40, 0, 0, 0] },
-  { upTo: 10, cost: 500, lv: [40, 35, 25, 0, 0] },
-  { upTo: 15, cost: 700, lv: [25, 40, 30, 5, 0] },
-  { upTo: 25, cost: 900, lv: [0, 30, 44, 25, 1] },
-  { upTo: 30, cost: 1200, lv: [0, 0, 40, 55, 5] },
+  { upTo: 5, cost: 300, after: 250, lv: [60, 40, 0, 0, 0] },
+  { upTo: 10, cost: 500, after: 440, lv: [40, 35, 25, 0, 0] },
+  { upTo: 15, cost: 700, after: 630, lv: [25, 40, 30, 5, 0] },
+  { upTo: 25, cost: 900, after: 820, lv: [0, 30, 44, 25, 1] },
+  { upTo: 30, cost: 1200, after: 1110, lv: [0, 0, 40, 55, 5] },
 ];
 export function forgeRow(level) {
   return FORGE.find((r) => level <= r.upTo) || FORGE[FORGE.length - 1];
 }
+// Forge price for this hero: cheaper once the golden hammer went back to the smith
+export function forgeCost(p) {
+  const row = forgeRow(p.level);
+  return p.quest === "returned" ? row.after : row.cost;
+}
+// Búa vàng quest: chance a monster drops the hammer while the quest is on; rewards
+export const HAMMER = { chance: 0.001, returnGold: 5000, sellGold: 50000, greedPrice: 100000, buff: 0.05 };
+const vnNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); // 50000 → 50.000
 // Highest level a hero can reach (no more EXP after it)
 export const MAX_LEVEL = 30;
 // EXP to go from `level` to the next one: +42% a level up to 12, then +35% up to 24, then +30%
@@ -140,13 +148,17 @@ export class Game {
     this.meta = Game.loadMeta(); // { hellUnlocked }
     this.lastSave = 0;
 
-    loadDropIcons([...ITEM_ICONS, "081_gold_coin", "031_red_health_potion", "032_blue_mana_potion"]);
+    loadDropIcons([...ITEM_ICONS, "081_gold_coin", "031_red_health_potion", "032_blue_mana_potion", "quest_hammer"]);
     loadVfx();
   }
 
   // ---------- Save / load (browser storage, one save per class) ----------
   static loadMeta() {
-    try { return JSON.parse(localStorage.getItem(META_KEY)) || { hellUnlocked: false }; } catch { return { hellUnlocked: false }; }
+    let m = null;
+    try { m = JSON.parse(localStorage.getItem(META_KEY)); } catch { /* storage unavailable */ }
+    m = m || { hellUnlocked: false };
+    m.collection = m.collection || {}; // Unique items put away, shared by every hero on this device: { uniqueId: item }
+    return m;
   }
   static saveInfo(classId) {
     try {
@@ -164,7 +176,7 @@ export class Game {
     const p = this.player;
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
-      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp"];
+      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed"];
     const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
     try { localStorage.setItem(SAVE_PREFIX + p.classId, JSON.stringify(data)); } catch { /* storage unavailable */ }
@@ -216,6 +228,14 @@ export class Game {
       flashT: 0,
       walkPhase: 0,
       kills: 0,
+      quest: "none", // Búa vàng: none (not taken) · active · have (carrying the hammer) · returned · sold
+      greed: false,  // bought Price of Greed from the merchant
+      stillT: 0,     // seconds without moving, attacking or being hit (The Amulet or Eternal)
+      spearT: 0,     // Spear of Athena: seconds since the last sure crit
+      nemeanT: 0,    // The Nemean Lion Pelt: damage bonus time after a dash
+      aegisT: 0,     // Zeus' Aegis: time left at 1 Máu without dying
+      aegisCd: 0,    // Zeus' Aegis: time until it works again
+      phoenixUsed: false, // Phoenix Soul: used in this dungeon
     };
 
     this.highestFloor = 1;
@@ -257,9 +277,13 @@ export class Game {
     const p = this.player;
     const b = p.cls.baseStats;
     const eq = { atk: 0, def: 0, hp: 0, mp: 0, crit: 0, str: 0, dex: 0, int: 0, vit: 0, spd: 0 };
+    const fx = { manaShield: 0, spdPct: 0 }; // fixed lines on gear
+    const uq = new Set(); // Unique lines worn
     for (const item of Object.values(p.equipped)) {
       if (!item) continue;
       for (const [k, v] of Object.entries(item.stats)) eq[k] = (eq[k] || 0) + v;
+      for (const [k, v] of Object.entries(item.fx || {})) fx[k] = (fx[k] || 0) + v;
+      if (item.uniqueId) uq.add(item.uniqueId);
       const up = upgradeStat(item);
       if (item.upLv && up) eq[up] = (eq[up] || 0) + upgradeBonus(item);
     }
@@ -274,15 +298,17 @@ export class Game {
     // STR gives Pháp Sư and Alchemist +1,75 Máu a point; VIT +9 Máu; INT +6 Mana; DEX +0,25% chí mạng.
     const primary = p.classId === "mage" ? int : p.classId === "paladin" ? str : dex;
     const strHp = p.classId === "paladin" ? 0 : str * 1.75;
-    const maxHp = Math.round(b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + strHp + eq.hp);
-    const maxMp = Math.round(b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp);
+    // Búa vàng: The Reward for Honesty or Price of Greed, +5% Máu and Mana
+    const buff = 1 + (p.quest === "returned" || p.greed ? HAMMER.buff : 0);
+    const maxHp = Math.round((b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + strHp + eq.hp) * buff);
+    const maxMp = Math.round((b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp) * buff);
     const atk = Math.round(b.atk + (p.level - 1) * b.atkPerLevel + primary * 1.45 + eq.atk);
     const def = Math.round(b.def + primary * 0.45 + eq.def);
     const crit = Math.min(65, Math.round(b.crit + dex * 0.25 + eq.crit));
     const hasteMul = p.hasteT > 0 ? 1.35 : 1.0;
-    const spd = Math.round((b.spd + Math.min(34, dex * 0.75) + eq.spd) * hasteMul);
+    const spd = Math.round((b.spd + Math.min(34, dex * 0.75) + eq.spd) * (1 + fx.spdPct / 100) * hasteMul);
 
-    return { maxHp, maxMp, atk, def, crit, spd, str, dex, int, vit, hasteMul };
+    return { maxHp, maxMp, atk, def, crit, spd, str, dex, int, vit, hasteMul, manaShield: fx.manaShield, uq };
   }
 
   loadFloor(floorNum) {
@@ -297,6 +323,11 @@ export class Game {
     this.drops = [];
     this.pendingStrikes = [];
     this.bossAnnounced = false;
+    // Phoenix Soul and Zeus' Aegis come back in every dungeon
+    if (floorNum > 0 && this.player) {
+      this.player.phoenixUsed = false;
+      this.player.aegisCd = 0;
+    }
 
     this.player.x = this.floor.spawn.x;
     this.player.y = this.floor.spawn.y;
@@ -503,6 +534,22 @@ export class Game {
       this.useSkill("basic");
     }
 
+    // Unique lines that work over time. Standing still: not moving, not attacking, not hit (The Amulet or Eternal)
+    const acting = this.mouse.down || this.keys.has("KeyJ") || this.keys.has("Space") || (this.pad.active && this.pad.attack);
+    if (p.x !== p.stillX || p.y !== p.stillY || acting) p.stillT = 0;
+    else p.stillT += dt;
+    p.stillX = p.x;
+    p.stillY = p.y;
+    if (stats.uq.has("eternal") && p.stillT >= 1) {
+      p.hp = Math.min(stats.maxHp, p.hp + stats.maxHp * 0.2 * dt);
+      p.mp = Math.min(stats.maxMp, p.mp + stats.maxMp * 0.2 * dt);
+    }
+    if (stats.uq.has("crown")) p.mp = Math.min(stats.maxMp, p.mp + stats.maxMp * 0.02 * dt);
+    if (stats.uq.has("spear")) p.spearT += dt;
+    if (p.nemeanT > 0) p.nemeanT -= dt;
+    if (p.aegisT > 0) p.aegisT -= dt;
+    if (p.aegisCd > 0) p.aegisCd -= dt;
+
     // Auto-collect nearby gold & potions
     this.updateDrops(dt);
     this.updateProjectiles(dt);
@@ -614,16 +661,20 @@ export class Game {
       }
       return;
     }
-    if (p.mp < sk.mp) {
+    const mpCost = Math.round(sk.mp * (this.hasUq("scroll") ? 0.75 : 1)); // The Scroll of Odin
+    if (p.mp < mpCost) {
       if (slot !== "basic") this.fx.addText(p.x, p.y - 24, "LOW MANA", "#6bc2ff");
       return;
     }
 
-    p.mp -= sk.mp;
-    p.cooldowns[slot] = sk.cd * (slot === "dash" ? DASH_CD_MUL : SKILL_CD_MUL)[lv - 1];
+    p.mp -= mpCost;
+    p.cooldowns[slot] = sk.cd * (slot === "dash" ? DASH_CD_MUL : SKILL_CD_MUL)[lv - 1] * (this.hasUq("thunderbolt") ? 0.8 : 1);
+    p.stillT = 0;
+    if (slot === "dash" && this.hasUq("nemean")) p.nemeanT = 3;
     if (slot !== "dash") p.swingT = 0.28;
 
     const stats = this.getDerivedStats();
+    if (slot === "basic" && stats.uq.has("mjolnir") && Math.random() < 0.15) this.mjolnirStrike(Math.round(stats.atk * 1.2));
     stats.atk = Math.round(stats.atk * SKILL_DMG_MUL[lv - 1]);
     // With a gamepad the dash follows the left stick, not the auto-aim target
     const ang = slot === "dash" && this.pad.active ? this.padMoveAngle() : this.getAimAngle();
@@ -798,7 +849,7 @@ export class Game {
     if (kind === "hp") {
       if (p.hpPotions <= 0 || p.hp >= stats.maxHp) return;
       p.hpPotions--;
-      const heal = Math.round(stats.maxHp * 0.45);
+      const heal = Math.round(stats.maxHp * 0.45 * (stats.uq.has("medusa") ? 2 : 1));
       p.hp = Math.min(stats.maxHp, p.hp + heal);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#4a0812", "#b81d38", "#ff687c", "#ffffff"] }, 0.8);
@@ -806,7 +857,7 @@ export class Game {
     } else {
       if (p.mpPotions <= 0 || p.mp >= stats.maxMp) return;
       p.mpPotions--;
-      const mana = Math.round(stats.maxMp * 0.5);
+      const mana = Math.round(stats.maxMp * 0.5 * (stats.uq.has("medusa") ? 2 : 1));
       p.mp = Math.min(stats.maxMp, p.mp + mana);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#081e4a", "#1c62d8", "#6cc4ff", "#ffffff"] }, 0.8);
@@ -826,8 +877,16 @@ export class Game {
       return;
     }
     const stats = this.getDerivedStats();
-    const isCrit = Math.random() * 100 < stats.crit;
-    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * (isCrit ? 1.75 : 1)));
+    const p = this.player;
+    let isCrit = Math.random() * 100 < stats.crit;
+    if (stats.uq.has("spear") && p.spearT >= 2 && !opts.dot) { // Spear of Athena: a sure crit every 2 s
+      isCrit = true;
+      p.spearT = 0;
+    }
+    let mul = isCrit ? (stats.uq.has("apollo") ? 2.5 : 1.75) : 1; // The Apollo's arrow
+    if (stats.uq.has("excalibur") && (e.boss || e.elite)) mul *= 1.3;
+    if (p.nemeanT > 0) mul *= 1.3; // The Nemean Lion Pelt, after a dash
+    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * mul));
     e.hp -= dmg;
     e.flashT = 0.1;
     e.alerted = true;
@@ -845,13 +904,14 @@ export class Game {
     else if (opts.stun && e.boss) e.stunT = Math.max(e.stunT, opts.stun * 0.35);
 
     if (opts.freeze) e.freezeT = Math.max(e.freezeT, opts.freeze);
+    const dotMul = stats.uq.has("mephisto") ? 1.5 : 1; // The Book of Mephisto
     if (opts.burn) {
       e.burnT = 3.0;
-      e.burnDmg = Math.max(e.burnDmg, opts.burn);
+      e.burnDmg = Math.max(e.burnDmg, Math.round(opts.burn * dotMul));
     }
     if (opts.poison) {
       e.poisonT = 3.5;
-      e.poisonDmg = Math.max(e.poisonDmg, opts.poison);
+      e.poisonDmg = Math.max(e.poisonDmg, Math.round(opts.poison * dotMul));
     }
     if (opts.knock) {
       const ang = Math.atan2(e.y - this.player.y, e.x - this.player.x);
@@ -908,8 +968,18 @@ export class Game {
   }
 
   onEnemyKilled(e) {
-    this.player.kills++;
+    const p = this.player;
+    p.kills++;
     this.gainExp(e.exp);
+    if (this.hasUq("horn")) { // The Horn Of Minotaur
+      const st = this.getDerivedStats();
+      p.hp = Math.min(st.maxHp, p.hp + st.maxHp * 0.03);
+      p.mp = Math.min(st.maxMp, p.mp + st.maxMp * 0.03);
+    }
+    // Búa vàng: any monster may drop the hammer while the quest is on, one at a time
+    if (p.quest === "active" && !this.drops.some((d) => d.type === "quest") && Math.random() < HAMMER.chance) {
+      this.drops.push({ type: "quest", x: e.x, y: e.y + 4, bob: 0 });
+    }
 
     if (e.boss) {
       sfx.bossRoar();
@@ -1029,6 +1099,13 @@ export class Game {
           p.mpPotions++;
           sfx.coin();
           this.fx.addText(p.x, p.y - 20, "+MP POT", "#6bc2ff");
+        } else if (d.type === "quest") {
+          p.quest = "have";
+          sfx.loot(true);
+          this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 10, palette: ["#3b2404", "#c88612", "#ffd23f", "#ffffff"] }, 1);
+          this.ui.toast?.("Nhặt được [Búa vàng của thợ rèn]! Đem về trả Thợ Rèn, hoặc bán cho Thương Nhân.", "#ffd94a");
+          this.saveGame();
+          this.pushHud(true);
         }
         this.drops.splice(i, 1);
       }
@@ -1054,9 +1131,9 @@ export class Game {
       return true;
     }
     p.inventory.push(drop.item);
-    sfx.loot(drop.item.rarity === "legendary");
+    sfx.loot(drop.item.rarity === "legendary" || drop.item.rarity === "unique");
     this.fx.spawn(FX_LIB.collectBurst, { x: drop.x, y: drop.y }, 0.7);
-    this.ui.toast?.(`Nhặt được: ${itemLabel(drop.item)} (${drop.item.rarityName})`, drop.item.color);
+    this.ui.toast?.(`Nhặt được: ${itemLabel(drop.item)} (${itemTag(drop.item)})`, drop.item.color);
     this.drops.splice(best, 1);
     this.pushHud(true);
     this.saveGame();
@@ -1272,13 +1349,13 @@ export class Game {
       if (e.burnT > 0) {
         const prev = Math.floor(e.burnT * 2);
         e.burnT -= dt;
-        if (Math.floor(e.burnT * 2) !== prev) this.damageEnemy(e, e.burnDmg);
+        if (Math.floor(e.burnT * 2) !== prev) this.damageEnemy(e, e.burnDmg, { dot: true });
         if (e.hp <= 0) continue;
       }
       if (e.poisonT > 0) {
         const prev = Math.floor(e.poisonT * 2);
         e.poisonT -= dt;
-        if (Math.floor(e.poisonT * 2) !== prev) this.damageEnemy(e, e.poisonDmg);
+        if (Math.floor(e.poisonT * 2) !== prev) this.damageEnemy(e, e.poisonDmg, { dot: true });
         if (e.hp <= 0) continue;
       }
 
@@ -1534,9 +1611,21 @@ export class Game {
     const p = this.player;
     if (p.invulnT > 0 || this.state !== "playing") return;
     const stats = this.getDerivedStats();
+    p.stillT = 0;
+    if (stats.uq.has("gorgon") && Math.random() < 0.2) { // Gorgon Shield: dodge the whole hit
+      p.invulnT = 0.25;
+      this.fx.addText(p.x, p.y - 22, "NÉ", "#9fe8ff");
+      return;
+    }
     // Armor cuts damage by a share: Giáp ÷ (Giáp + 120), at most 60%
     const cut = Math.min(ARMOR_CAP, stats.def / (stats.def + ARMOR_K));
-    let dmg = Math.max(1, Math.round(rawDmg * (1 - cut)));
+    let dmg = Math.max(1, Math.round(rawDmg * (1 - cut) * (stats.uq.has("viking") ? 0.85 : 1))); // The God of Viking
+    // Fixed line on some gear: part of the damage is taken from Mana first
+    if (stats.manaShield > 0 && p.mp >= 1) {
+      const toMp = Math.min(Math.floor(p.mp), Math.round(dmg * Math.min(0.9, stats.manaShield / 100)));
+      p.mp -= toMp;
+      dmg -= toMp;
+    }
     if (p.shieldT > 0) {
       dmg = Math.max(1, Math.round(dmg * 0.5));
       this.fx.addText(p.x, p.y - 22, `BLOCK ${dmg}`, "#ffd94a");
@@ -1550,10 +1639,25 @@ export class Game {
     this.addShake(0.15, 2);
 
     if (p.hp <= 0) {
-      p.hp = 0;
-      this.state = "dead";
-      this.pushHud(true);
-      this.ui.onDeath?.();
+      if (p.aegisT > 0) {
+        p.hp = 1; // Zeus' Aegis is holding
+      } else if (stats.uq.has("aegis") && !(p.aegisCd > 0)) {
+        p.hp = 1;
+        p.aegisT = 3;
+        p.aegisCd = 300;
+        this.fx.addText(p.x, p.y - 34, "BẤT TỬ 3 GIÂY", "#ffd94a", true);
+      } else if (stats.uq.has("phoenix") && !p.phoenixUsed) {
+        p.phoenixUsed = true;
+        p.hp = Math.round(stats.maxHp * 0.3);
+        p.invulnT = 1;
+        this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.4);
+        this.fx.addText(p.x, p.y - 34, "PHƯỢNG HOÀNG HỒI SINH", "#ff9a4a", true);
+      } else {
+        p.hp = 0;
+        this.state = "dead";
+        this.pushHud(true);
+        this.ui.onDeath?.();
+      }
     }
   }
 
@@ -1589,6 +1693,10 @@ export class Game {
     const idx = p.inventory.findIndex((i) => i.uid === uid);
     if (idx === -1) return;
     const item = p.inventory[idx];
+    if (item.reqLv && p.level < item.reqLv) {
+      this.ui.toast?.(`Cần cấp ${item.reqLv} để mặc ${itemLabel(item)}.`, "#ff8a8a");
+      return;
+    }
     // Relics fill the first empty relic slot (two slots); otherwise the chosen one
     let slot = item.slot;
     if (slot === "relic") slot = target || (!p.equipped.relic ? "relic" : !p.equipped.relic2 ? "relic2" : "relic");
@@ -1624,6 +1732,10 @@ export class Game {
     const idx = p.inventory.findIndex((i) => i.uid === uid);
     if (idx === -1) return;
     const item = p.inventory[idx];
+    if (item.rarity === "unique" && !this.meta.collection[item.uniqueId]) {
+      this.ui.toast?.("Đồ Unique chỉ phân giải được khi bộ sưu tập đã có món này.", "#ff8a8a");
+      return;
+    }
     const dust = salvageDust(item);
     p.inventory.splice(idx, 1);
     p.dust = (p.dust || 0) + dust;
@@ -1631,6 +1743,143 @@ export class Game {
     this.ui.toast?.(`Phân giải ${itemLabel(item)}: +${dust} Bột trang bị`, "#c8b6ff");
     this.pushHud(true);
     this.saveGame();
+  }
+
+  // Bag: break down every white (Thường) item that was never upgraded
+  salvageWhite() {
+    const p = this.player;
+    const list = p.inventory.filter((it) => it.rarity === "common" && !it.upLv);
+    if (!list.length) return 0;
+    let dust = 0;
+    for (const it of list) dust += salvageDust(it);
+    p.inventory = p.inventory.filter((it) => !list.includes(it));
+    p.dust = (p.dust || 0) + dust;
+    sfx.coin();
+    this.ui.toast?.(`Phân giải ${list.length} món đồ trắng: +${dust} Bột trang bị`, "#c8b6ff");
+    this.pushHud(true);
+    this.saveGame();
+    return list.length;
+  }
+
+  // True when the hero wears the Unique with this id
+  hasUq(id) {
+    const eq = this.player && this.player.equipped;
+    if (!eq) return false;
+    for (const it of Object.values(eq)) if (it && it.uniqueId === id) return true;
+    return false;
+  }
+
+  // Mjolnir: lightning on the monster nearest the aim, close to the hero
+  mjolnirStrike(dmg) {
+    const p = this.player;
+    let best = null, bestD = Infinity;
+    for (const e of this.enemies) {
+      if (e.dormant || e.hp <= 0 || Math.hypot(e.x - p.x, e.y - p.y) > 150) continue;
+      const d = Math.hypot(e.x - this.mouse.worldX, e.y - this.mouse.worldY);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (!best) return;
+    this.vfx.play("thunder_strike", best.x, best.y);
+    this.pendingStrikes.push({ t: 0.18, x: best.x, y: best.y, r: 26, dmg, shake: 1.5, sound: "lightning" });
+  }
+
+  // ---------- Unique collection: one of each Unique, shared by every hero on this device ----------
+  collectionPut(uid) {
+    const p = this.player;
+    const idx = p.inventory.findIndex((i) => i.uid === uid);
+    if (idx === -1) return false;
+    const item = p.inventory[idx];
+    if (item.rarity !== "unique" || this.meta.collection[item.uniqueId]) return false;
+    p.inventory.splice(idx, 1);
+    this.meta.collection[item.uniqueId] = item;
+    this.saveMeta();
+    sfx.loot(true);
+    this.ui.toast?.(`Đã đưa ${item.name} vào bộ sưu tập.`, item.color);
+    this.pushHud(true);
+    this.saveGame();
+    return true;
+  }
+  collectionTake(id) {
+    const p = this.player;
+    const item = this.meta.collection[id];
+    if (!item || !p) return false;
+    if (p.level < (item.reqLv || 0)) {
+      this.ui.toast?.(`Cần cấp ${item.reqLv} để lấy ${item.name}.`, "#ff8a8a");
+      return false;
+    }
+    if (p.inventory.length >= 18) {
+      this.ui.toast?.("Túi đồ đã đầy (18/18)!");
+      return false;
+    }
+    delete this.meta.collection[id];
+    item.uid = takeItemId(); // ids are counted per hero: give it a fresh one
+    p.inventory.push(item);
+    this.saveMeta();
+    sfx.loot(false);
+    this.ui.toast?.(`Đã lấy ${item.name} ra túi đồ.`, item.color);
+    this.pushHud(true);
+    this.saveGame();
+    return true;
+  }
+  // Where each Unique is: in the collection, worn or carried by a hero (this one or another save), or nowhere
+  collectionStatus() {
+    const out = {};
+    const look = (pl, cls) => {
+      if (!pl) return;
+      for (const it of Object.values(pl.equipped || {})) if (it && it.uniqueId && !out[it.uniqueId]) out[it.uniqueId] = { state: "worn", who: cls };
+      for (const it of pl.inventory || []) if (it && it.uniqueId && !out[it.uniqueId]) out[it.uniqueId] = { state: "bag", who: cls };
+    };
+    for (const id of Object.keys(this.meta.collection)) out[id] = { state: "in" };
+    if (this.player) look(this.player, this.player.cls.name);
+    for (const cid of Object.keys(CLASSES)) {
+      if (this.player && cid === this.player.classId) continue;
+      try { const sv = JSON.parse(localStorage.getItem(SAVE_PREFIX + cid)); if (sv) look(sv.player, CLASSES[cid].name); } catch { /* skip */ }
+    }
+    return out;
+  }
+
+  // ---------- Búa vàng quest (each hero has their own) ----------
+  acceptQuest() {
+    const p = this.player;
+    if (p.quest !== "none") return;
+    p.quest = "active";
+    sfx.holy();
+    this.ui.toast?.("Nhận nhiệm vụ: tìm Búa vàng của thợ rèn. Hạ quái để tìm.", "#ffd94a");
+    this.saveGame();
+    this.pushHud(true);
+  }
+  returnHammer() {
+    const p = this.player;
+    if (p.quest !== "have") return;
+    p.quest = "returned";
+    p.gold += HAMMER.returnGold;
+    const st = this.getDerivedStats();
+    p.hp = Math.min(st.maxHp, p.hp + st.maxHp * HAMMER.buff);
+    sfx.levelUp();
+    this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.4);
+    this.ui.toast?.(`+${vnNum(HAMMER.returnGold)} vàng · giá rèn giảm · The Reward for Honesty: +5% Máu và Mana tối đa`, "#ffd94a");
+    this.saveGame();
+    this.pushHud(true);
+  }
+  sellHammer() {
+    const p = this.player;
+    if (p.quest !== "have") return;
+    p.quest = "sold";
+    p.gold += HAMMER.sellGold;
+    sfx.coin();
+    this.ui.toast?.(`+${vnNum(HAMMER.sellGold)} vàng. Thương Nhân mở bán Price of Greed.`, "#ffd94a");
+    this.saveGame();
+    this.pushHud(true);
+  }
+  // Marks over the camp NPCs: ! a quest to take, grey ? on it, gold ? the hammer is in the bag
+  npcMarker(id) {
+    const q = this.player && this.player.quest;
+    if (id === "smith") {
+      if (q === "none") return { ch: "!", col: "#ffd23f" };
+      if (q === "active") return { ch: "?", col: "#9c9c9c" };
+    }
+    if (q === "have") return { ch: "?", col: "#ffd23f" };
+    return null;
   }
 
   // Blacksmith: +1 … +10. A failed try only costs the dust; the level stays.
@@ -1694,19 +1943,24 @@ export class Game {
         return true;
       });
       if (earned > 0) { p.gold += earned; sfx.coin(); this.ui.toast?.(`Đã bán đồ Thường thu được +${earned} Vàng!`); }
-    } else if (what === "gacha_gear" && p.gold >= forgeRow(p.level).cost) {
+    } else if (what === "greed") {
+      if (p.quest !== "sold" || p.greed || p.gold < HAMMER.greedPrice) return;
+      p.gold -= HAMMER.greedPrice;
+      p.greed = true;
+      sfx.levelUp();
+      this.ui.toast?.("Price of Greed: +5% Máu và Mana tối đa vĩnh viễn", "#ffd94a");
+    } else if (what === "gacha_gear" && p.gold >= forgeCost(p)) {
       if (p.inventory.length >= 18) { this.ui.toast?.("Túi đồ đã đầy!"); return; }
       const row = forgeRow(p.level);
-      p.gold -= row.cost;
+      p.gold -= forgeCost(p);
       let roll = Math.random() * 100, lv = 0;
       while (lv < 4 && roll >= row.lv[lv]) { roll -= row.lv[lv]; lv++; }
-      const itemLv = Math.min(4, lv + 1);
-      const floor = itemLv % 2 === 1 ? 1 + ((Math.random() * 3) | 0) : 4 + ((Math.random() * 2) | 0);
-      const rarity = rollRarity(Math.max(1, this.highestFloor), "chest");
-      const item = generateItem(floor, "chest", itemLv >= 3, { rarity });
+      // lv 0 … 3 → Lv 1 … Lv 4; past them → a Unique
+      const item = lv >= 4 ? generateItem(1, "chest", true, { rarity: "unique" })
+        : generateItem(1, "chest", false, { lv: lv + 1, rarity: rollRarity(Math.max(1, this.highestFloor), "chest") });
       p.inventory.push(item);
-      sfx.loot(item.rarity === "legendary");
-      this.ui.toast?.(`Rèn được: ${itemLabel(item)} (${item.rarityName})`, item.color);
+      sfx.loot(item.rarity === "legendary" || item.rarity === "unique");
+      this.ui.toast?.(`Rèn được: ${itemLabel(item)} (${itemTag(item)})`, item.color);
     }
     this.pushHud(true);
     this.saveGame();
@@ -1717,7 +1971,7 @@ export class Game {
     let prompt = "";
     for (const d of this.drops) {
       if (d.type === "gear" && Math.hypot(d.x - p.x, d.y - p.y) < 30) {
-        prompt = `[F] Nhặt ${itemLabel(d.item)} (${d.item.rarityName})`;
+        prompt = `[F] Nhặt ${itemLabel(d.item)} (${itemTag(d.item)})`;
         break;
       }
     }
@@ -1782,13 +2036,19 @@ export class Game {
       if (d.type === "gold") drawCompiledSprite(frame, DROP_ICONS["081_gold_coin"] || PROP_SPRITES.gold_coin, d.x, d.y + yOff);
       else if (d.type === "hp_pot") drawCompiledSprite(frame, DROP_ICONS["031_red_health_potion"] || PROP_SPRITES.hp_pot, d.x, d.y + yOff);
       else if (d.type === "mp_pot") drawCompiledSprite(frame, DROP_ICONS["032_blue_mana_potion"] || PROP_SPRITES.mp_pot, d.x, d.y + yOff);
+      else if (d.type === "quest") {
+        const col = hex("#ffd23f");
+        for (let h = 2; h < 40; h++) paint.dot(d.x, d.y - h, col, (1 - h / 40) * 0.6);
+        if (!this.gfxLow) paint.glow(d.x, d.y - 1, 14, col, 0.35 + 0.15 * Math.sin(d.bob * 1.6));
+        drawCompiledSprite(frame, DROP_ICONS.quest_hammer || PROP_SPRITES.gear_drop, d.x, d.y + yOff);
+      }
       else if (d.type === "gear") {
         const rar = RARITIES[d.item.rarity];
-        const fancy = d.item.rarity === "legendary" || d.item.rarity === "rare";
+        const fancy = d.item.rarity === "legendary" || d.item.rarity === "rare" || d.item.rarity === "unique";
         if (fancy) {
           // Rare & legendary: pulsing aura ring on the ground + sparkles drifting up
           const auraCol = hex(rar.color);
-          const big = d.item.rarity === "legendary";
+          const big = d.item.rarity === "legendary" || d.item.rarity === "unique";
           if (!this.gfxLow) paint.glow(d.x, d.y - 1, big ? 16 : 12, auraCol, (0.55 + 0.25 * Math.sin(d.bob * 1.6)) * 0.5);
           const rr = big ? 13 : 10;
           const spin = d.bob * 0.35;
@@ -1811,7 +2071,7 @@ export class Game {
             }
           }
         }
-        drawCompiledSprite(frame, DROP_ICONS[d.item.icon] || PROP_SPRITES.gear_drop, d.x, d.y + yOff);
+        drawCompiledSprite(frame, DROP_ICONS[d.item.dropIcon || d.item.icon] || PROP_SPRITES.gear_drop, d.x, d.y + yOff);
       }
     }
 
@@ -1946,6 +2206,8 @@ export class Game {
     const animIdx = ((performance.now() / 420) | 0) & 1;
     paint.rect(n.x - 7, n.y - 1, 14, 2, hex("#08060c"), 0.72);
     drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
+    const mk = this.npcMarker(n.id);
+    if (mk) this.drawMark(paint, n.x, n.y - ((spr && spr[0] && spr[0].h) || 30) - 12 + Math.round(Math.sin(performance.now() / 260)), mk);
     const rig = NPC_RIG[n.id];
     if (!rig) return;
     const cyc = (performance.now() / 1000) % 1.8;
@@ -1957,6 +2219,21 @@ export class Game {
       this.fx.spawn(FX_LIB.hitSpark, { x: n.propX - 3, y: n.propY - 10, palette: ["#4a1a04", "#c85a10", "#ffb030", "#ffffff"] }, 0.3);
     }
     drawHeldWeapon(frame, spr[animIdx], rig.hand, n.x, n.y, rig.weapon, swingAngle(cyc < 0.42 ? cyc / 0.42 : 1), { yOff: animIdx });
+  }
+
+  // A pixel "!" or "?" with a dark outline, centred on x, top at y
+  drawMark(paint, x, y, mk) {
+    const rows = mk.ch === "!" ? ["XX", "XX", "XX", "XX", "XX", "..", "XX"] : [".XXX.", "XX.XX", "...XX", "..XX.", "..XX.", ".....", "..XX."];
+    const x0 = Math.round(x - rows[0].length / 2), dark = hex("#140c08"), col = hex(mk.col);
+    for (let pass = 0; pass < 2; pass++) {
+      rows.forEach((r, j) => {
+        for (let i = 0; i < r.length; i++) {
+          if (r[i] !== "X") continue;
+          if (pass === 0) paint.rect(x0 + i - 1, y + j - 1, 3, 3, dark, 0.9);
+          else paint.rect(x0 + i, y + j, 1, 1, col, 1);
+        }
+      });
+    }
   }
 
   renderMinimap() {

@@ -755,6 +755,36 @@ body.gfx-low #btn-skill.has-points { animation: none; box-shadow: 0 0 7px rgba(2
 .smith-table tr td:first-child { text-align: left; color: var(--muted); width: 42px; }
 .smith-table td.cur { background: #3a2c10; color: #ffd452; font-weight: bold; }
 .item-up { font-size: 11px; color: #ffd452; margin-top: 2px; }
+/* Item level and rarity under the name; fixed lines; the Unique line; level needed */
+.item-tag { font-size: 11px; color: #b8a8c8; margin-top: 1px; }
+.item-tag.uq { color: #ff3b3b; font-weight: bold; }
+.item-req { color: #ff5a5a; font-weight: bold; margin-left: 4px; }
+.item-fx { font-size: 11px; color: #8fd4ff; margin-top: 2px; }
+.item-uq { font-size: 11px; color: #ff9a9a; margin-top: 2px; }
+.quest-card { border-color: #8a6a1c; background: #1e180c; }
+#quest-track {
+  position: absolute; top: 58px; left: 16px; z-index: 5;
+  font-size: 12px; color: #ffd94a; background: rgba(20, 14, 8, 0.78);
+  border-left: 3px solid #ffd23f; padding: 3px 8px; pointer-events: none;
+}
+#toast-stack { top: 88px; }
+
+/* Unique collection */
+#collection-modal { top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 61; width: min(620px, 95vw); display: none; }
+#collection-modal .coll-list { max-height: 62vh; }
+.coll-row.dim .item-icon { filter: grayscale(1) brightness(0.45); }
+.coll-row.dim .item-info { opacity: 0.55; }
+
+/* Camp NPC talk */
+#npc-modal { left: 50%; bottom: 118px; transform: translateX(-50%); width: min(620px, 94vw); border-color: #8a6a1c; display: none; z-index: 40; }
+.npc-row { display: flex; gap: 14px; align-items: flex-end; }
+#npc-portrait { height: 128px; width: auto; flex-shrink: 0; image-rendering: pixelated; border-bottom: 1px solid #3c3048; }
+.npc-body { flex: 1; min-width: 0; align-self: flex-start; }
+.npc-name { font-family: "Times New Roman", serif; font-size: 18px; font-weight: bold; color: #f4d27a; margin-bottom: 4px; }
+.npc-text { font-size: 15px; line-height: 1.5; color: #eee4d0; }
+.npc-reward { font-size: 13px; color: #7fe08a; margin-top: 6px; }
+#npc-btns .btn-gold { width: auto; padding: 8px 18px; }
+#npc-btns .btn-small { white-space: nowrap; padding: 6px 12px; }
 
 #dialog-modal {
   left: 50%;
@@ -878,5 +908,12 @@ body.big-ui #char-modal .item-card { display: grid; grid-template-columns: auto 
 body.big-ui #char-modal .item-btns { grid-column: 2; flex-wrap: wrap; }
 body.big-ui #char-modal .item-icon { width: 40px; height: 40px; }
 body.big-ui #char-modal .slot-box .item-icon { width: 32px; height: 32px; }
-body.big-ui #char-modal .item-stats, body.big-ui #char-modal .item-up { font-size: 11px; }
+body.big-ui #char-modal .item-stats, body.big-ui #char-modal .item-up, body.big-ui #char-modal .item-tag,
+body.big-ui #char-modal .item-fx, body.big-ui #char-modal .item-uq { font-size: 11px; }
+body.big-ui #npc-portrait { height: 192px; }
+body.big-ui .npc-text { font-size: 18px; }
+body.big-ui .npc-name { font-size: 21px; }
+body.big-ui .item-tag, body.big-ui .item-fx, body.big-ui .item-uq { font-size: 13px; }
+body.big-ui #quest-track { font-size: 15px; top: 67px; }
+body.big-ui #toast-stack { top: 100px; }
 body.big-ui #char-modal .btn-small { font-size: 12px; }
