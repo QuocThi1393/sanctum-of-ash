@@ -1,5 +1,5 @@
 import { CLASSES } from "./classes.js";
-import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER } from "./game.js";
+import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeRow, POTION_MAX } from "./game.js";
 import { FLOOR_THEMES } from "./dungeon.js";
 import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO_RIG } from "./sprites.js";
 import { formatItemStats, itemLabel, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
@@ -232,7 +232,7 @@ function renderCharModal() {
     ["str", "STR", "(Sức mạnh)", st.str],
     ["dex", "DEX", "(Nhanh nhẹn / Crit)", st.dex],
     ["int", "INT", "(Phép thuật / Mana)", st.int],
-    ["vit", "VIT", "(Sinh lực / Giáp)", st.vit],
+    ["vit", "VIT", "(Sinh lực)", st.vit],
   ];
   for (const [k, label, hint, val] of allocs) {
     const row = document.createElement("div");
@@ -332,6 +332,7 @@ function renderSmith() {
   if (!p) return;
   document.getElementById("smith-dust").textContent = p.dust || 0;
   document.getElementById("smith-gold").textContent = p.gold;
+  setText("smith-forge", `Rèn Trang Bị Ngẫu Nhiên — ${forgeRow(p.level).cost} Vàng`);
   const items = [
     ...Object.values(p.equipped).filter(Boolean).map((it) => ({ it, worn: true })),
     ...p.inventory.map((it) => ({ it, worn: false })),

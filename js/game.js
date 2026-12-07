@@ -2,7 +2,7 @@ import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
 import { FxManager, FX_LIB } from "./fxManager.js";
 import { HERO_SPRITES, MONSTER_SPRITES, PROP_SPRITES, drawCompiledSprite, drawHeldWeapon, swingAngle, HERO_RIG, MONSTER_RIG, DROP_ICONS, loadDropIcons, NPC_SPRITES, NPC_RIG } from "./sprites.js";
-import { generateItem, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, setNextItemId, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust } from "./loot.js";
+import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, setNextItemId, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust } from "./loot.js";
 import { sfx } from "./audio.js";
 import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
@@ -14,17 +14,46 @@ const VIEW_H = 270;
 
 // Difficulty tuning — change these numbers to make the game easier or harder.
 const DIFF = {
-  mobAtk: 2,          // normal monsters & elites: damage ×2
-  mobHp: 3,           // normal monsters & elites: HP ×3
+  mobAtk: 2.4,        // normal monsters & elites: damage ×2,4
+  mobHp: 3.9,         // normal monsters & elites: HP ×3,9
+  eliteHp: 3,         // elites on top of that: HP ×3
+  eliteAtk: 2,        // elites on top of that: damage ×2
   mobCount: 2,        // monsters per room ×2
-  bossMul: 3,         // bosses: HP, damage, move speed, attack speed ×3
-  bossEnrageMul: 3.9, // bosses below 50% HP: damage, move speed, attack speed ×3.9 (30% above a normal boss)
-  hellMul: 2,         // Địa Ngục difficulty: every monster & boss stat ×2 (items dropped ×2 too)
+  bossMul: 3,         // bosses: HP, damage, move speed ×3
+  bossAtkSpd: 1.5,    // bosses: attack speed ×1,5
+  bossEnrage: 1.3,    // bosses below 50% HP: damage, move speed, attack speed ×1,3
+  bossSkillMul: 0.85, // every boss special attack hits at 85% of its listed strength
+  hellMul: 2,         // Địa Ngục difficulty: monster stats ×2 (items dropped ×2 too)
+  hellBossHp: 2.2,    // Địa Ngục bosses: HP ×2,2
+  hellBossAtk: 2.4,   // Địa Ngục bosses: damage ×2,4
+  hellBossSpd: 1.8,   // Địa Ngục bosses: move speed and attack speed ×1,8
   gearDropMul: 0.5,   // item drop chances ×0.5 (monsters, elites, bosses, chests)
-  forgeCost: 900,     // gold to forge a random item at the camp altar
 };
+// Forging at the camp: price and the chance of each item level, by the hero's level.
+// Item levels for now: Lv 1 = gear of Hầm 1 – 3, Lv 2 = Hầm 4 and Hang Ma Khẩu, Lv 3 and Lv 4 = the same in Địa Ngục
+// (the Unique share counts as Lv 4 until Unique items exist). The rarity rolls like a chest in the deepest dungeon reached.
+export const FORGE = [
+  { upTo: 5, cost: 300, lv: [60, 40, 0, 0, 0] },
+  { upTo: 10, cost: 500, lv: [40, 35, 25, 0, 0] },
+  { upTo: 15, cost: 700, lv: [25, 40, 30, 5, 0] },
+  { upTo: 25, cost: 900, lv: [0, 30, 44, 25, 1] },
+  { upTo: 30, cost: 1200, lv: [0, 0, 40, 55, 5] },
+];
+export function forgeRow(level) {
+  return FORGE.find((r) => level <= r.upTo) || FORGE[FORGE.length - 1];
+}
 // Highest level a hero can reach (no more EXP after it)
 export const MAX_LEVEL = 30;
+// EXP to go from `level` to the next one: +42% a level up to 12, then +35% up to 24, then +30%
+export function expNeed(level) {
+  return Math.round(50 * Math.pow(1.42, Math.min(level, 12) - 1) * Math.pow(1.35, Math.min(Math.max(level - 12, 0), 12)) * Math.pow(1.3, Math.max(level - 24, 0)));
+}
+// Potions a hero can carry of each kind, and how close gold and potions must be to fly to him (px)
+export const POTION_MAX = 25;
+const PICKUP_RANGE = 56;
+// Giáp: damage taken × (1 − Giáp ÷ (Giáp + ARMOR_K)), the cut never above ARMOR_CAP
+const ARMOR_K = 120;
+const ARMOR_CAP = 0.6;
 // Tôi Luyện: a passive that opens once the five skills are at level 3; each point gives +5 STR, DEX, INT and VIT
 export const TEMPER_MAX = 15;
 export const TEMPER_PER = 5;
@@ -55,14 +84,14 @@ const MONSTER_DEFS = {
   ghoul:    { name: "Ma Xác Độc",        hp: 54, atk: 10, spd: 46, range: 17, cd: 0.95, exp: 20, sprite: "ghoul", ranged: false },
   frost_imp:{ name: "Quỷ Băng",          hp: 44, atk: 12, spd: 42, range: 105, cd: 1.55, exp: 25, sprite: "frost_imp", ranged: true, projCol: "#62dcff" },
 
-  boss_vaelgor: { name: "Lord Vaelgor — Kỵ Sĩ Tử Thần", hp: 520, atk: 22, spd: 46, range: 26, cd: 1.25, exp: 240, sprite: "boss_vaelgor", boss: true },
-  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 780, atk: 27, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true },
-  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 1150, atk: 34, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true },
+  boss_vaelgor: { name: "Lord Vaelgor — Kỵ Sĩ Tử Thần", hp: 5500, atk: 19, spd: 46, range: 26, cd: 1.25, exp: 240, sprite: "boss_vaelgor", boss: true },
+  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 5400, atk: 17, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true },
+  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 5600, atk: 15, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true },
 
   hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 80, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
   fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 13, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
-  boss_meshifto: { name: "Chúa Quỷ Meshifto", hp: 1500, atk: 40, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
-  boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 2250, atk: 60, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
+  boss_meshifto: { name: "Chúa Quỷ Meshifto", hp: 6700, atk: 17, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
+  boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 6800, atk: 16, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
 };
 
 export class Game {
@@ -200,6 +229,7 @@ export class Game {
           this.player.equipped = { weapon: null, armor: null, relic: null, relic2: null, ...s.player.equipped };
           this.highestFloor = s.highestFloor || 1;
           this.cleared = s.cleared ?? Math.max(0, Math.min(4, this.highestFloor - 1)); // older saves: reaching a floor means the boss before it fell
+          if (this.player.level < MAX_LEVEL) this.player.nextExp = expNeed(this.player.level); // EXP table may have changed since the save
           const uids = [...this.player.inventory, ...Object.values(this.player.equipped)].filter(Boolean).map((i) => i.uid);
           setNextItemId(Math.max(0, ...uids) + 1);
         }
@@ -240,12 +270,15 @@ export class Game {
     const int = p.int + eq.int + temper;
     const vit = p.vit + eq.vit + temper;
 
-    const maxHp = Math.round(b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + eq.hp);
-    const maxMp = Math.round(b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp);
+    // Main stat (Pháp Sư INT, Paladin STR, Alchemist DEX): +1,45 Công and +0,45 Giáp a point.
+    // STR gives Pháp Sư and Alchemist +1,75 Máu a point; VIT +9 Máu; INT +6 Mana; DEX +0,25% chí mạng.
     const primary = p.classId === "mage" ? int : p.classId === "paladin" ? str : dex;
+    const strHp = p.classId === "paladin" ? 0 : str * 1.75;
+    const maxHp = Math.round(b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + strHp + eq.hp);
+    const maxMp = Math.round(b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp);
     const atk = Math.round(b.atk + (p.level - 1) * b.atkPerLevel + primary * 1.45 + eq.atk);
-    const def = Math.round(b.def + vit * 0.45 + eq.def);
-    const crit = Math.min(65, Math.round(b.crit + dex * 0.65 + eq.crit));
+    const def = Math.round(b.def + primary * 0.45 + eq.def);
+    const crit = Math.min(65, Math.round(b.crit + dex * 0.25 + eq.crit));
     const hasteMul = p.hasteT > 0 ? 1.35 : 1.0;
     const spd = Math.round((b.spd + Math.min(34, dex * 0.75) + eq.spd) * hasteMul);
 
@@ -295,11 +328,13 @@ export class Game {
     for (const sp of this.floor.spawns) {
       const def = MONSTER_DEFS[sp.kind];
       const fScale = 1 + (Math.max(1, floorNum) - 1) * 0.42;
-      const eliteMul = sp.elite ? 2.3 : 1.0;
-      const hell = this.difficulty === "hell" ? DIFF.hellMul : 1;
-      const hpMul = (sp.boss ? DIFF.bossMul : DIFF.mobHp) * hell;
-      const atkMul = (sp.boss ? DIFF.bossMul : DIFF.mobAtk) * hell;
-      const spdMul = (sp.boss ? DIFF.bossMul : 1) * hell;
+      const eliteMul = sp.elite ? DIFF.eliteHp : 1.0;
+      const isHell = this.difficulty === "hell";
+      const hell = isHell ? DIFF.hellMul : 1;
+      const hpMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossHp : 1) : DIFF.mobHp * hell;
+      const atkMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossAtk : 1) : DIFF.mobAtk * hell;
+      const spdMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossSpd : 1) : hell;
+      const cdDiv = sp.boss ? DIFF.bossAtkSpd * (isHell ? DIFF.hellBossSpd : 1) : hell;
       const hp = Math.round(def.hp * fScale * eliteMul * hpMul);
       this.enemies.push({
         kind: sp.kind,
@@ -311,10 +346,10 @@ export class Game {
         homeY: sp.y,
         hp,
         maxHp: hp,
-        atk: Math.round(def.atk * fScale * (sp.elite ? 1.35 : 1) * atkMul),
+        atk: Math.round(def.atk * fScale * (sp.elite ? DIFF.eliteAtk : 1) * atkMul),
         spd: def.spd * (sp.elite ? 1.12 : 1) * spdMul,
         range: def.range,
-        cd: def.cd / spdMul,
+        cd: def.cd / cdDiv,
         cdTimer: Math.random() * 0.6,
         exp: Math.round(def.exp * fScale * (sp.elite ? 2.6 : 1)),
         ranged: !!def.ranged,
@@ -834,11 +869,11 @@ export class Game {
     }
   }
 
-  // Bosses below 50% HP: damage, move speed and attack speed go from ×3 to ×5
+  // Bosses below 50% HP: damage, move speed and attack speed ×1,3
   enrageBoss(e) {
     e.preEnrage = { atk: e.atk, spd: e.spd, cd: e.cd };
     e.enraged = true;
-    const k = DIFF.bossEnrageMul / DIFF.bossMul;
+    const k = DIFF.bossEnrage;
     e.atk = Math.round(e.atk * k);
     e.spd *= k;
     e.cd /= k;
@@ -936,7 +971,7 @@ export class Game {
     while (p.exp >= p.nextExp) {
       p.exp -= p.nextExp;
       p.level++;
-      p.nextExp = Math.round(50 * Math.pow(1.42, p.level - 1));
+      p.nextExp = expNeed(p.level);
       p.statPoints += 3;
       p.skillPoints = (p.skillPoints || 0) + 1;
       const stats = this.getDerivedStats();
@@ -964,13 +999,24 @@ export class Game {
     this.drops.push({ type: "gear", x, y, item, bob: Math.random() * 6 });
   }
 
+  // Gold and potions near the hero fly to him. A potion stays on the ground while he already carries POTION_MAX of that kind.
   updateDrops(dt) {
     const p = this.player;
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i];
       d.bob += dt * 4;
-      const dist = Math.hypot(d.x - p.x, d.y - p.y);
-      if (d.type !== "gear" && dist < 24) {
+      if (d.type === "gear") continue;
+      const full = (d.type === "hp_pot" && p.hpPotions >= POTION_MAX) || (d.type === "mp_pot" && p.mpPotions >= POTION_MAX);
+      if (full) { d.pull = 0; continue; }
+      const dx = p.x - d.x, dy = p.y - d.y;
+      let dist = Math.hypot(dx, dy);
+      if (d.pull || dist < PICKUP_RANGE) {
+        d.pull = Math.min(420, (d.pull || 90) + 900 * dt);
+        const step = Math.min(dist, d.pull * dt);
+        if (dist > 0) { d.x += (dx / dist) * step; d.y += (dy / dist) * step; }
+        dist -= step;
+      }
+      if (dist < 10) {
         if (d.type === "gold") {
           p.gold += d.amount;
           sfx.coin();
@@ -1270,7 +1316,7 @@ export class Game {
         if (!e.pounceHit && Math.hypot(p.x - e.x, p.y - e.y) < 30) {
           e.pounceHit = true;
           this.addShake(0.25, 4);
-          this.damagePlayer(Math.round(e.atk * 1.4));
+          this.damagePlayer(Math.round(e.atk * 1.4 * DIFF.bossSkillMul));
         }
         continue;
       }
@@ -1401,12 +1447,12 @@ export class Game {
       setTimeout(() => {
         if (this.state === "playing") this.fx.spawn(FX_LIB.darkExplosion, { x: tx, y: ty }, 1.3);
       }, 650);
-      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 44, dmg: Math.round(e.atk * 1.65), shake: 3, sound: "fireball" });
+      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 44, dmg: Math.round(e.atk * 1.65 * DIFF.bossSkillMul), shake: 3, sound: "fireball" });
     } else if (e.kind === "boss_malakor") {
       sfx.ice();
       this.fx.addTelegraph(tx, ty, 46, 0.85, "#48d8ff");
       this.fx.spawn(FX_LIB.iceSpikes, { x: tx, y: ty }, 1.3);
-      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 46, dmg: Math.round(e.atk * 1.6), shake: 2.5, sound: "ice" });
+      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 46, dmg: Math.round(e.atk * 1.6 * DIFF.bossSkillMul), shake: 2.5, sound: "ice" });
       if (this.enemies.length < 5) {
         this.fx.spawn(FX_LIB.poof, { x: e.x - 24, y: e.y }, 0.7);
         const def = MONSTER_DEFS.skeleton;
@@ -1426,7 +1472,7 @@ export class Game {
           const ang = base + i * 0.16;
           this.projectiles.push({
             from: "enemy", x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210, vy: Math.sin(ang) * 210,
-            r: 4, life: 1.6, dmg: Math.round(e.atk * 0.8), color: "#9fdcff", core: "#ffffff",
+            r: 4, life: 1.6, dmg: Math.round(e.atk * 0.8 * DIFF.bossSkillMul), color: "#9fdcff", core: "#ffffff",
           });
         }
       } else {
@@ -1434,7 +1480,7 @@ export class Game {
         sfx.bubbles();
         this.vfx.play("venom_pool", e.x, e.y);
         this.fx.addTelegraph(e.x, e.y, 96, 0.8, "#5cff3a");
-        this.pendingStrikes.push({ t: 0.8, fromEnemy: true, x: e.x, y: e.y, r: 96, dmg: Math.round(e.atk * 1.4), shake: 2.5 });
+        this.pendingStrikes.push({ t: 0.8, fromEnemy: true, x: e.x, y: e.y, r: 96, dmg: Math.round(e.atk * 1.4 * DIFF.bossSkillMul), shake: 2.5 });
       }
       // Below 50% HP: calls two Hellknights every third cast
       if (e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 40) {
@@ -1460,7 +1506,7 @@ export class Game {
           this.projectiles.push({
             from: "enemy", x: e.x + Math.cos(base) * 14, y: e.y - 18 + ((i % 3) - 1) * 8,
             vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165, r: 4, life: 1.3,
-            dmg: Math.round(e.atk * 0.6), color: "#9a4cff", core: "#f0d8ff",
+            dmg: Math.round(e.atk * 0.6 * DIFF.bossSkillMul), color: "#9a4cff", core: "#f0d8ff",
           });
         }
       } else {
@@ -1480,7 +1526,7 @@ export class Game {
       setTimeout(() => {
         if (this.state === "playing") this.fx.spawn(FX_LIB.flamePillar, { x: tx, y: ty }, 1.6);
       }, 600);
-      this.pendingStrikes.push({ t: 0.9, fromEnemy: true, x: tx, y: ty, r: 52, dmg: Math.round(e.atk * 1.8), shake: 4, sound: "fireball" });
+      this.pendingStrikes.push({ t: 0.9, fromEnemy: true, x: tx, y: ty, r: 52, dmg: Math.round(e.atk * 1.8 * DIFF.bossSkillMul), shake: 4, sound: "fireball" });
     }
   }
 
@@ -1488,7 +1534,9 @@ export class Game {
     const p = this.player;
     if (p.invulnT > 0 || this.state !== "playing") return;
     const stats = this.getDerivedStats();
-    let dmg = Math.max(1, rawDmg - Math.floor(stats.def * 0.65));
+    // Armor cuts damage by a share: Giáp ÷ (Giáp + 120), at most 60%
+    const cut = Math.min(ARMOR_CAP, stats.def / (stats.def + ARMOR_K));
+    let dmg = Math.max(1, Math.round(rawDmg * (1 - cut)));
     if (p.shieldT > 0) {
       dmg = Math.max(1, Math.round(dmg * 0.5));
       this.fx.addText(p.x, p.y - 22, `BLOCK ${dmg}`, "#ffd94a");
@@ -1631,6 +1679,10 @@ export class Game {
 
   buyShop(what) {
     const p = this.player;
+    if ((what === "hp_pot" && p.hpPotions >= POTION_MAX) || (what === "mp_pot" && p.mpPotions >= POTION_MAX)) {
+      this.ui.toast?.(`Đã mang tối đa ${POTION_MAX} bình ${what === "hp_pot" ? "máu" : "mana"}.`);
+      return;
+    }
     if (what === "hp_pot" && p.gold >= 25) {
       p.gold -= 25; p.hpPotions++; sfx.coin();
     } else if (what === "mp_pot" && p.gold >= 20) {
@@ -1642,10 +1694,16 @@ export class Game {
         return true;
       });
       if (earned > 0) { p.gold += earned; sfx.coin(); this.ui.toast?.(`Đã bán đồ Thường thu được +${earned} Vàng!`); }
-    } else if (what === "gacha_gear" && p.gold >= DIFF.forgeCost) {
+    } else if (what === "gacha_gear" && p.gold >= forgeRow(p.level).cost) {
       if (p.inventory.length >= 18) { this.ui.toast?.("Túi đồ đã đầy!"); return; }
-      p.gold -= DIFF.forgeCost;
-      const item = generateItem(Math.max(1, this.highestFloor), "chest");
+      const row = forgeRow(p.level);
+      p.gold -= row.cost;
+      let roll = Math.random() * 100, lv = 0;
+      while (lv < 4 && roll >= row.lv[lv]) { roll -= row.lv[lv]; lv++; }
+      const itemLv = Math.min(4, lv + 1);
+      const floor = itemLv % 2 === 1 ? 1 + ((Math.random() * 3) | 0) : 4 + ((Math.random() * 2) | 0);
+      const rarity = rollRarity(Math.max(1, this.highestFloor), "chest");
+      const item = generateItem(floor, "chest", itemLv >= 3, { rarity });
       p.inventory.push(item);
       sfx.loot(item.rarity === "legendary");
       this.ui.toast?.(`Rèn được: ${itemLabel(item)} (${item.rarityName})`, item.color);

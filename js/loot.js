@@ -108,9 +108,10 @@ export function rollRarity(floor = 1, source = "mob", hell = false) {
   return "common";
 }
 
-export function generateItem(floor = 1, source = "mob", hell = false) {
+// opts.rarity: use this rarity instead of rolling one
+export function generateItem(floor = 1, source = "mob", hell = false, opts = {}) {
   const slot = SLOTS[(Math.random() * SLOTS.length) | 0];
-  const rarityKey = rollRarity(floor, source, hell);
+  const rarityKey = opts.rarity || rollRarity(floor, source, hell);
   const rarity = RARITIES[rarityKey];
   const pool = ITEM_BASES[slot];
   const base = pool[(Math.random() * pool.length) | 0];
