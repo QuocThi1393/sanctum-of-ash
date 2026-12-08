@@ -545,7 +545,15 @@ function renderMerchant() {
 }
 
 // ---------- Boss dialog: a couple of lines, then the fight ----------
-const dlg = { lines: [], i: 0 };
+const dlg = { lines: [], i: 0, portraitRequest: 0 };
+// Static dialogue portraits only; keep the original combat sprites as a fallback.
+const BOSS_PORTRAITS = Object.fromEntries(
+  ["boss_vaelgor", "boss_malakor", "boss_ignis", "boss_meshifto", "boss_beast"].map((key) => {
+    const image = new Image();
+    image.src = `assets/npc/${key}.png`;
+    return [key, image];
+  })
+);
 function showBossDialog({ name, lines, sprite }) {
   dlg.lines = lines;
   dlg.i = 0;
@@ -565,6 +573,18 @@ function showBossDialog({ name, lines, sprite }) {
     composite(fr, img.data, hex("#120d18"), 1.2);
     cv.getContext("2d").putImageData(img, 0, 0);
   }
+  const request = ++dlg.portraitRequest;
+  const portrait = BOSS_PORTRAITS[sprite];
+  if (portrait) {
+    const paint = () => {
+      if (request !== dlg.portraitRequest || !portrait.naturalWidth) return;
+      cv.width = portrait.naturalWidth;
+      cv.height = portrait.naturalHeight;
+      cv.getContext("2d").drawImage(portrait, 0, 0);
+    };
+    if (portrait.complete) paint();
+    else portrait.addEventListener("load", paint, { once: true });
+  }
   updateBossDialog();
   dialogModal.style.display = "block";
 }
@@ -581,6 +601,7 @@ function nextBossDialog() {
   } else endBossDialog();
 }
 function endBossDialog() {
+  ++dlg.portraitRequest;
   dialogModal.style.display = "none";
   game.startBossFight();
 }

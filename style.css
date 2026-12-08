@@ -809,10 +809,11 @@ body.gfx-low #btn-skill.has-points { animation: none; box-shadow: 0 0 7px rgba(2
 }
 .dlg-row { display: flex; gap: 12px; align-items: flex-start; }
 #dlg-portrait {
-  height: 88px; width: auto; flex-shrink: 0;
-  image-rendering: pixelated;
+  height: 128px; width: auto; max-width: 38%; flex-shrink: 0;
+  object-fit: contain; image-rendering: pixelated;
   background: #120d18; border: 1px solid #4a2030; border-radius: 4px;
 }
+body.big-ui #dlg-portrait { height: min(192px, 36vh); }
 .dlg-body { flex: 1; min-width: 0; }
 .dlg-name { font-family: "Times New Roman", serif; font-size: 17px; font-weight: bold; color: #ff5a5a; margin-bottom: 4px; }
 .dlg-text { font-size: 15px; line-height: 1.5; color: #eee4d0; }
