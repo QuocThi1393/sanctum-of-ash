@@ -25,6 +25,18 @@ const victoryModal = document.getElementById("victory-modal");
 const SLOT_KEYS = { basic: "Chuột trái", q: "Q", e: "E", r: "R", dash: "Shift" };
 const PAD_SLOT = { basic: "RT", q: "X", e: "Y", r: "B", dash: "LT" };
 
+// Static skill artwork: one atlas for all classes, old text stays as a loading/error fallback.
+const SKILL_ART_CLASSES = ["mage", "paladin", "alchemist"];
+const SKILL_ART_SLOTS = ["basic", "q", "e", "r", "dash"];
+function skillArt(classId, key) {
+  const x = SKILL_ART_SLOTS.indexOf(key), y = SKILL_ART_CLASSES.indexOf(classId);
+  return x < 0 || y < 0 ? "" : `<span class="skill-art-icon" aria-hidden="true" style="--art-x:${x * 25}%;--art-y:${y * 50}%"></span>`;
+}
+const skillAtlas = new Image();
+skillAtlas.onload = () => document.body.classList.add("skill-art-ready");
+skillAtlas.src = "assets/menu/skills.png";
+
+
 // ---------- TV and input mode (keyboard + mouse, or gamepad: on-screen key names follow the one in use) ----------
 const IS_TV = /SanctumTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has("tv");
 const uiPrefs = { big: "auto", labels: "auto", gfx: "auto", fps: "off" }; // big: auto | on | off · labels: auto | xbox | ps · gfx: auto | high | low · fps: off | on
@@ -44,9 +56,12 @@ const menuFrame = createFrame(240, 135, 0, 0);
 const menuImg = new ImageData(240, 135);
 const menuFire = createFx(campfireFx, { x: 120, y: 112 });
 let menuAlive = true;
+const menuArtwork = new Image();
+menuArtwork.onload = () => menuScreen.classList.add("menu-art-ready");
+menuArtwork.src = "assets/menu/sanctuary.jpg";
 let lastMenuT = performance.now();
 function tickMenu(now) {
-  if (!menuAlive) return;
+  if (!menuAlive || menuScreen.classList.contains("menu-art-ready")) return;
   const dt = Math.min(0.05, (now - lastMenuT) / 1000);
   lastMenuT = now;
   menuFire.update(dt);
@@ -188,6 +203,7 @@ const game = new Game(canvas, minimap, {
         div.dataset.slot = key;
         div.innerHTML = `
           <span class="skill-key">${hotkey}</span>
+          ${skillArt(player.cls.id, key)}
           <span class="skill-label">${sk.name}</span>
           ${sk.mp > 0 ? `<span class="skill-cost">${sk.mp}</span>` : ""}
           ${lv ? "" : `<span class="skill-lock">Khóa</span>`}
@@ -689,8 +705,10 @@ const classGrid = document.getElementById("class-grid");
 for (const cls of Object.values(CLASSES)) {
   const card = document.createElement("div");
   card.className = "class-card";
+  card.dataset.classId = cls.id;
   card.innerHTML = `
     <div>
+      <img class="class-art-image" alt="" width="420" height="174" src="assets/menu/${cls.id}.jpg">
       <div class="class-head">
         <canvas class="class-preview" width="34" height="38"></canvas>
         <div>
@@ -700,10 +718,10 @@ for (const cls of Object.values(CLASSES)) {
       </div>
       <p class="class-desc">${cls.desc}</p>
       <ul class="class-skills">
-        <li><b>[Q]</b> ${cls.skills.q.name}: ${cls.skills.q.desc}</li>
-        <li><b>[E]</b> ${cls.skills.e.name}: ${cls.skills.e.desc}</li>
-        <li><b>[R]</b> ${cls.skills.r.name}: ${cls.skills.r.desc}</li>
-        <li><b>[Shift]</b> ${cls.skills.dash.name}</li>
+        <li>${skillArt(cls.id, "q")}<span><b>[Q]</b> ${cls.skills.q.name}: ${cls.skills.q.desc}</span></li>
+        <li>${skillArt(cls.id, "e")}<span><b>[E]</b> ${cls.skills.e.name}: ${cls.skills.e.desc}</span></li>
+        <li>${skillArt(cls.id, "r")}<span><b>[R]</b> ${cls.skills.r.name}: ${cls.skills.r.desc}</span></li>
+        <li>${skillArt(cls.id, "dash")}<span><b>[Shift]</b> ${cls.skills.dash.name}</span></li>
       </ul>
     </div>
     <div class="class-btns"></div>
@@ -718,6 +736,10 @@ for (const cls of Object.values(CLASSES)) {
   }
 
   // Render animated crisp pixel hero onto card preview
+  const art = card.querySelector(".class-art-image");
+  const artReady = () => { if (art.naturalWidth) card.classList.add("has-art"); };
+  art.addEventListener("load", artReady);
+  if (art.complete) artReady();
   const prevCanvas = card.querySelector("canvas");
   const pCtx = prevCanvas.getContext("2d");
   const pFrame = createFrame(34, 38, 0, 0);
@@ -732,8 +754,8 @@ for (const cls of Object.values(CLASSES)) {
     pCtx.putImageData(pImg, 0, 0);
   };
   drawPrev();
-  setInterval(() => {
-    if (!menuAlive) return;
+  const previewTimer = setInterval(() => {
+    if (!menuAlive || card.classList.contains("has-art")) { clearInterval(previewTimer); return; }
     prevIdx ^= 1;
     drawPrev();
   }, 420);

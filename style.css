@@ -931,3 +931,92 @@ body.big-ui .item-tag, body.big-ui .item-fx, body.big-ui .item-uq { font-size: 1
 body.big-ui #quest-track { font-size: 15px; top: 67px; }
 body.big-ui #toast-stack { top: 100px; }
 body.big-ui #char-modal .btn-small { font-size: 12px; }
+
+
+/* Static class-select artwork and skill icons (no extra gameplay effects). */
+#menu-screen.menu-art-ready {
+  background: #100b17 url("assets/menu/sanctuary.jpg") center / cover no-repeat;
+}
+#menu-screen.menu-art-ready #menu-bg-canvas { display: none; }
+#menu-screen { padding: 12px 4vw; }
+.menu-content { max-width: 1280px; width: 100%; }
+.game-title {
+  color: #ffe1a1;
+  font-size: clamp(28px, 4.7vw, 68px);
+  letter-spacing: 2px;
+  text-shadow: 0 2px 0 #6e2b10, 0 4px 0 #280b0a, 0 0 16px #d05e18, 0 2px 12px #000;
+}
+.game-subtitle { margin: 6px 0 17px; color: #ffe0ab; text-shadow: 0 1px 4px #000, 0 1px 8px #000; }
+.class-grid { gap: clamp(9px, 1.3vw, 20px); }
+.class-card {
+  --class-glow: #be9142;
+  padding: 10px 12px 12px;
+  position: relative;
+  border-radius: 4px;
+  border: 2px solid #ad7c3c;
+  background: linear-gradient(180deg, #251b28, #100c16 65%, #130d17);
+  box-shadow: inset 0 0 0 1px #382615, 0 5px 18px #08060bd9;
+}
+.class-card[data-class-id="mage"] { --class-glow: #a173f0; }
+.class-card[data-class-id="paladin"] { --class-glow: #ffc458; }
+.class-card[data-class-id="alchemist"] { --class-glow: #81d66b; }
+.class-card:hover, .class-card:focus-within {
+  transform: none; border-color: var(--class-glow);
+  box-shadow: inset 0 0 0 1px #efc981, 0 0 14px var(--class-glow);
+}
+.class-art-image { display: none; }
+.class-card.has-art .class-art-image {
+  display: block; width: 100%; height: clamp(82px, 17.5vh, 174px); object-fit: cover;
+  object-position: center 52%; border: 1px solid #70502b; border-radius: 2px;
+}
+.class-card.has-art .class-preview { display: none; }
+.class-card.has-art .class-head { margin: 7px 0 7px; padding-left: 2px; }
+.class-name { font-size: clamp(19px, 2.05vw, 28px); text-shadow: 0 2px 3px #000; }
+.class-role { color: #d1b78a; }
+.class-desc { margin-bottom: 8px; color: #e5dac9; }
+.class-skills { gap: 4px; color: #e4d9c8; margin-bottom: 10px; }
+.class-skills li { display: flex; align-items: center; gap: 6px; }
+.skill-art-icon { display: none; }
+body.skill-art-ready .skill-art-icon {
+  display: block; background: #130e19 url("assets/menu/skills.png") var(--art-x) var(--art-y) / 500% 300% no-repeat;
+  image-rendering: pixelated; flex: 0 0 auto;
+}
+.class-skills .skill-art-icon { width: 27px; height: 27px; border: 1px solid #906c43; border-radius: 2px; }
+.class-card .class-btns { margin-top: 4px; }
+.class-card .btn-gold { background: linear-gradient(#a77329, #59350d); }
+/* The existing 64×56 slots, gold HUD frame and all hit areas remain unchanged. */
+body.skill-art-ready .skill-slot .skill-art-icon {
+  width: 48px; height: 48px; position: absolute; top: 4px; left: 8px; border-radius: 2px;
+}
+body.skill-art-ready .skill-slot .skill-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+}
+body.skill-art-ready .skill-slot .skill-key,
+body.skill-art-ready .skill-slot .skill-cost,
+body.skill-art-ready .skill-slot .skill-lock,
+body.skill-art-ready .skill-slot .pips { z-index: 1; background: #110b17e8; border-radius: 2px; padding: 0 2px; text-shadow: 0 1px 2px #000; }
+body.skill-art-ready .skill-slot.locked .skill-art-icon { opacity: .36; filter: grayscale(1); }
+body.skill-art-ready .skill-slot.locked .skill-key, body.skill-art-ready .skill-slot.locked .skill-cost { opacity: .85; }
+body.skill-art-ready .skill-slot .skill-cd { z-index: 2; font-size: 17px; }
+/* Keep all three real buttons reachable on typical 960×540 TV WebViews. */
+@media (max-height: 650px) and (min-width: 821px) {
+  #menu-screen { padding: 8px 3vw; }
+  .game-title { font-size: clamp(27px, 4.1vw, 46px); }
+  .game-subtitle { margin: 3px 0 10px; font-size: 11px; letter-spacing: .3px; }
+  .class-card { padding: 7px 9px 8px; }
+  .class-card.has-art .class-art-image { height: clamp(65px, 15vh, 105px); }
+  .class-card.has-art .class-head { margin: 4px 0 5px; }
+  .class-name { font-size: 21px; }
+  .class-role, body.big-ui .class-role { font-size: 11px; }
+  .class-desc { font-size: 12px; line-height: 1.28; margin-bottom: 5px; }
+  .class-skills, body.big-ui .class-skills { font-size: 11px; line-height: 1.25; gap: 3px; margin-bottom: 6px; }
+  .class-skills .skill-art-icon { width: 23px; height: 23px; }
+  .class-card .btn-gold, .class-card .btn-small { padding: 7px 8px; font-size: 12px; }
+  .class-grid { max-height: calc(100vh - 100px); overflow-y: auto; padding: 3px; }
+}
+@media (max-width: 820px) {
+  #menu-screen { padding: 8px 4vw; }
+  .menu-content { max-height: 92vh; }
+  .class-card.has-art .class-art-image { height: clamp(95px, 21vh, 170px); }
+  .class-grid { padding: 3px; }
+}
