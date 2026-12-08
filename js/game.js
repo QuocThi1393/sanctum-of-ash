@@ -8,7 +8,7 @@ import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
 import { painterFor } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
-import { PaladinDetail, NpcDetail } from "./paladinDetail.js";
+import { PaladinDetail, NpcDetail, VaelgorDetail } from "./paladinDetail.js";
 
 // The camp painted with pixelcore (assets/camp/camp.png, the size of the camp map): once loaded it replaces the
 // camp's plain tiles. The fire, braziers, torches, portal, NPCs and their props are still drawn on top of it.
@@ -161,6 +161,8 @@ export class Game {
     this.canvas.height = VIEW_H;
     this.ctx = canvas.getContext("2d");
     this.paladinDetail = new PaladinDetail(canvas);
+    this.vaelgorDetail = null;
+    this.devTest = null;
     this.npcDetails = {smith: new NpcDetail(canvas,"smith"), merchant: new NpcDetail(canvas,"merchant")};
 
     this.minimapCanvas = minimapCanvas;
@@ -226,9 +228,11 @@ export class Game {
     try { localStorage.removeItem(SAVE_PREFIX + classId); } catch { /* storage unavailable */ }
   }
   saveMeta() {
+    if (this.devTest) return;
     try { localStorage.setItem(META_KEY, JSON.stringify(this.meta)); } catch { /* storage unavailable */ }
   }
   saveGame() {
+    if (this.devTest) { this.lastSave = performance.now(); return true; }
     const p = this.player;
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
@@ -317,7 +321,7 @@ export class Game {
           setNextItemId(Math.max(0, ...uids) + 1);
         }
       } catch { /* corrupt save: start fresh */ }
-    } else {
+    } else if (!this.devTest) {
       Game.deleteSave(classId);
     }
 
@@ -481,6 +485,49 @@ export class Game {
     this.saveGame();
   }
 
+  startDeveloperTest(floorNum, classId, low, hd) {
+    if (!this.devTest) this.meta = {hellUnlocked:false, collection:{}};
+    this.devTest = {floorNum, classId, hd:!!hd && floorNum===1, hdMs:0, samples:[], lastFrame:0};
+    if(this.devTest.hd && !this.vaelgorDetail) this.vaelgorDetail=new VaelgorDetail(this.canvas);
+    this.setGfx(low);
+    this.startClass(classId, {continueSave:false});
+    const p=this.player;
+    p.level=15; p.skillLv={basic:3,q:3,e:3,r:3,dash:3}; p.skillPoints=0;
+    p.hpPotions=99; p.mpPotions=99;
+    const stats=this.getDerivedStats();p.hp=stats.maxHp;p.mp=stats.maxMp;
+    this.loadFloor(floorNum);
+    const e=this.enemies.find(e=>e.boss);
+    if(!e) throw new Error("Không tìm thấy Boss");
+    // Same arena and AI as the real dungeon, without unrelated wandering enemies.
+    this.enemies=[e];
+    const offsets=[[64,0],[-64,0],[0,64],[0,-64],[40,24],[-40,24],[0,24]];
+    const off=offsets.find(([x,y])=>this.canEnemyStand(e,e.x+x,e.y+y));
+    if(!off) throw new Error("Không tìm thấy vị trí thử hợp lệ");
+    p.x=e.x+off[0]; p.y=e.y+off[1];this.centerCamera();
+    e.dormant=false;e.alerted=true;e.bossSkillCd=2;e.cdTimer=1;
+    this.bossAnnounced=true;music.play("boss");this.pushHud(true);
+  }
+  setDeveloperHD(hd) {
+    if(!this.devTest)return;
+    this.devTest.hd=!!hd && this.devTest.floorNum===1;
+    if(this.devTest.hd&&!this.vaelgorDetail)this.vaelgorDetail=new VaelgorDetail(this.canvas);
+    this.resetDeveloperMetrics();
+  }
+  resetDeveloperMetrics(){if(this.devTest){this.devTest.samples.length=0;this.devTest.lastFrame=0;}}
+  endDeveloperTest(){
+    if(!this.devTest)return;
+    this.devTest=null;this.meta=Game.loadMeta();
+    if(this.vaelgorDetail){this.vaelgorDetail.reset();if(this.vaelgorDetail.overlay)this.vaelgorDetail.overlay.style.display="none";}
+  }
+  developerSkill(step){
+    if(!this.devTest||this.state!=="playing")return false;
+    const e=this.enemies.find(e=>e.boss&&e.hp>0);if(!e||e.beamT>0||e.pounceT>0)return false;
+    if(step==="rage"){if(!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}return true;}
+    if(e.kind==="boss_meshifto"&&Number(step)===2&&!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}
+    if(e.kind==="boss_meshifto"||e.kind==="boss_beast")e.skillStep=Number(step)||0;
+    e.dormant=false;e.alerted=true;e.bossSkillCd=4;this.triggerBossSkill(e);return true;
+  }
+
   centerCamera() {
     const targetX = this.player.x - VIEW_W / 2;
     const targetY = this.player.y - VIEW_H / 2;
@@ -506,10 +553,12 @@ export class Game {
 
     if (this.state === "playing") {
       const t0 = performance.now();
+      if(this.devTest)this.devTest.hdMs=0;
       this.update(dt, now);
       this.render();
       this.perf.work += performance.now() - t0;
       this.perf.frames++;
+      if(this.devTest && document.visibilityState!=="hidden") { const d=this.devTest; if(d.lastFrame){d.samples.push({dt:rawDt*1000,work:performance.now()-t0,hd:d.hdMs});if(d.samples.length>600)d.samples.shift();} d.lastFrame=now; } else if(this.devTest) this.devTest.lastFrame=0;
     }
     if (this.running) requestAnimationFrame((t) => this.loop(t));
   }
@@ -1440,6 +1489,7 @@ export class Game {
       const e = this.enemies[i];
       if (e.flashT > 0) e.flashT -= dt;
       if (e.swingT > 0) e.swingT -= dt;
+      if(this.devTest&&e.kind==='boss_vaelgor'){e.vaelVisual=Math.max(0,(e.vaelVisual||0)-dt);e.vaelMelee=Math.max(0,(e.vaelMelee||0)-dt);e.vaelMoving=false;}
       if (e.freezeT > 0) e.freezeT -= dt;
       if (e.stunT > 0) e.stunT -= dt;
       if (e.cdTimer > 0) e.cdTimer -= dt;
@@ -1515,11 +1565,14 @@ export class Game {
       if (dist > e.range) {
         const vx = (dx / dist) * e.spd * spdMul * dt;
         const vy = (dy / dist) * e.spd * spdMul * dt;
+        const oldX=e.x,oldY=e.y;
         if (this.canEnemyStand(e, e.x + vx, e.y)) e.x += vx;
         if (this.canEnemyStand(e, e.x, e.y + vy)) e.y += vy;
+        if(this.devTest&&e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
       } else if (e.cdTimer <= 0) {
         e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
         e.swingT = e.swingDur = 0.4;
+        if(this.devTest&&e.kind==='boss_vaelgor')e.vaelMelee=.4;
         if (e.ranged) {
           const ang = Math.atan2(dy, dx), shot = 115 * (e.boss ? DIFF.rangedBossShot : 1);
           this.projectiles.push({
@@ -1643,6 +1696,7 @@ export class Game {
     const strikeFloor = this.floor;
     e.swingT = e.swingDur = 0.5;
     if (e.kind === "boss_vaelgor") {
+      if(this.devTest)e.vaelVisual=1.12;
       sfx.bossRoar();
       this.fx.spawn(FX_LIB.hexSigil, { x: tx, y: ty }, 1.2);
       this.fx.addTelegraph(tx, ty, 44, 0.85, "#ff3858");
@@ -1750,6 +1804,7 @@ export class Game {
   }
 
   damagePlayer(rawDmg) {
+    if (this.devTest) return;
     const p = this.player;
     if (p.invulnT > 0 || this.state !== "playing") return;
     const stats = this.getDerivedStats();
@@ -2164,6 +2219,7 @@ export class Game {
 
     const frame = this.fx.frame;
     this.paladinDetail.reset();
+    this.vaelgorDetail?.reset();
     for(const detail of Object.values(this.npcDetails)) detail.reset();
     const paint = painterFor(frame);
     paint.place(0, 0);
@@ -2290,14 +2346,17 @@ export class Game {
         const rig = MONSTER_RIG[e.sprite] || {};
         const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
 
-        drawCompiledSprite(frame, spr, e.x, e.y - fly, {
+        const vaelStart=this.devTest&&e.boss?performance.now():0;
+        const vaelHD=this.devTest?.hd&&e.kind==='boss_vaelgor'&&this.vaelgorDetail?.drawBoss(frame,e,tint);
+        if(vaelHD) this.devTest.hdMs+=performance.now()-vaelStart;
+        if(!vaelHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
           flash: e.flashT > 0,
           tint,
           animIdx: eAnim,
         });
 
-        if (rig.weapon) {
+        if (!vaelHD && rig.weapon) {
           const st = e.swingT > 0 ? 1 - e.swingT / (e.swingDur || 0.4) : 1;
           let ang = rig.ang || 0;
           if (rig.swing === "melee") ang += swingAngle(st);
@@ -2337,6 +2396,7 @@ export class Game {
     this.fx.drawFloaters();
     this.fx.endFrame(this.ctx);
     this.paladinDetail.finish(frame, this.fx.bgSlice);
+    if(this.devTest && this.vaelgorDetail){const t=performance.now();this.vaelgorDetail.finish(frame,this.fx.bgSlice);if(this.devTest.hd)this.devTest.hdMs+=performance.now()-t;}
     for(const detail of Object.values(this.npcDetails)) detail.finish(frame,this.fx.bgSlice);
 
     // Low graphics: the minimap is redrawn 5 times a second instead of every frame

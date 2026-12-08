@@ -9,6 +9,7 @@
 <body>
   <div id="game-wrap">
     <canvas id="game-canvas"></canvas>
+    <div id="dev-meter" style="display:none" aria-live="off"></div>
     <div id="fps-meter" class="fps-meter" style="display:none;"></div>
 
     <!-- CLASS SELECTION MENU -->
@@ -200,6 +201,7 @@
         <h2 class="modal-title">Cài Đặt</h2>
         <button class="btn-small" id="btn-close-settings" data-kb="Đóng [O / Esc]" data-pad="Đóng [{B}]">Đóng [O / Esc]</button>
       </div>
+      <div id="set-dev-row" style="display:none"><button class="btn-small" id="btn-dev-open">Developer Test · Kiểm thử Boss</button></div>
       <div id="set-exit-row" style="display:none"><button class="btn-gold" id="btn-exit-to-menu">Lưu &amp; về màn hình chọn nhân vật</button></div>
       <div class="set-row"><label for="vol-master">Âm lượng tổng</label><input type="range" id="vol-master" min="0" max="100" step="5"><b id="vol-master-v">90%</b></div>
       <div class="set-row"><label for="vol-music">Nhạc nền</label><input type="range" id="vol-music" min="0" max="100" step="5"><b id="vol-music-v">70%</b></div>
@@ -216,6 +218,20 @@
       <div class="set-row"><span>Thành tựu</span>
         <div class="seg"><button id="btn-open-collection">Bộ sưu tập Unique</button></div></div>
       <p class="set-hint">Tay cầm: cần trái hoặc D-pad chọn, trái/phải để kéo thanh âm lượng.</p>
+    </div>
+
+    <div class="modal" id="dev-modal" data-pad-first="#dev-bosses button">
+      <div class="modal-head"><h2 class="modal-title">DEVELOPER TEST</h2><button id="dev-close" class="btn-small">Đóng</button></div>
+      <p class="set-hint">Bất tử · Nhân vật thử Lv.15 · Không lưu tiến trình hay vật phẩm vào game chính.</p>
+      <div class="set-row"><span>Nhân vật</span><div id="dev-classes" class="seg"><button data-v="paladin">Paladin</button><button data-v="mage">Wizard</button><button data-v="alchemist">Alchemist</button></div></div>
+      <div class="set-row"><span>Đồ họa</span><div id="dev-gfx" class="seg"><button data-v="low">Low</button><button data-v="high">High</button></div></div>
+      <div id="dev-bosses" class="dev-grid"><button data-floor="1">1 · Vaelgor</button><button data-floor="2">2 · Malakor</button><button data-floor="3">3 · Ignis</button><button data-floor="4">4 · Mephisto</button><button data-floor="5">5 · Ma Khẩu</button></div>
+      <div id="dev-live" style="display:none">
+        <div id="dev-art" class="seg"><button data-v="classic">Classic Boss</button><button data-v="hd">HD thử · Vaelgor</button></div>
+        <p class="set-hint" id="dev-art-note"></p><div id="dev-skills" class="dev-grid"></div>
+        <div class="dev-grid"><button id="dev-reset">Đặt lại đo FPS</button><button id="dev-exit">Kết thúc test · Về menu</button></div>
+      </div>
+      <p class="set-hint">START / O để mở lại khi đang test. Chọn cùng Boss để bắt đầu lại.</p>
     </div>
 
     <!-- UNIQUE COLLECTION (Cài đặt → Thành tựu): one of each Unique, shared by every hero on this device -->

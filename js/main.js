@@ -845,10 +845,10 @@ window.addEventListener("keydown", (ev) => {
   else if (ev.code === "Digit1") game.usePotion("hp");
   else if (ev.code === "Digit2") game.usePotion("mp");
   else if (ev.code === "KeyF") game.interact();
-  else if (ev.code === "KeyB") game.returnToCamp();
+  else if (ev.code === "KeyB") game.devTest ? openDeveloper() : game.returnToCamp();
   else if (ev.code === "KeyI" || ev.code === "KeyC") toggleCharModal();
   else if (ev.code === "KeyK") toggleSkillModal();
-  else if (ev.code === "KeyO") toggleSettings();
+  else if (ev.code === "KeyO") game.devTest ? openDeveloper() : toggleSettings();
   else if (ev.code === "Escape") {
     if (!ev.repeat) requestExitToMenu();
   }
@@ -947,6 +947,7 @@ function applyBigUi() {
 }
 // Graphics mode: TV starts on Low, a PC on High
 function applyGfx() {
+  if(game.devTest)return game.gfxLow;
   const low = uiPrefs.gfx === "low" || (uiPrefs.gfx === "auto" && IS_TV);
   game.setGfx(low);
   document.body.classList.toggle("gfx-low", low); // e.g. the skill button glows without pulsing
@@ -977,6 +978,7 @@ function saveUiPrefs() {
   try { localStorage.setItem("soa_ui", JSON.stringify(uiPrefs)); } catch { /* storage unavailable */ }
 }
 function renderSettings() {
+  document.getElementById("set-dev-row").style.display = game.state === "menu" || game.devTest ? "block" : "none";
   document.getElementById("set-exit-row").style.display = game.state === "playing" ? "block" : "none";
   for (const k of ["master", "music", "sfx"]) {
     const v = Math.round(sfx.vol[k] * 100);
@@ -1079,7 +1081,7 @@ async function requestExitToMenu() {
   game.state = "exit-confirm"; // freeze gameplay while deciding
   const inDungeon = game.floor?.floorNum > 0;
   try {
-    const yes = await askConfirm(inDungeon
+    const yes = await askConfirm(game.devTest ? "Kết thúc Developer Test? Dữ liệu thử nghiệm sẽ bị bỏ." : inDungeon
       ? "Lưu nhân vật và về màn hình chọn nhân vật? Lần chơi tiếp sẽ bắt đầu ở lửa trại; tiến trình trận đánh và đồ chưa nhặt không được lưu."
       : "Lưu tiến trình và về màn hình chọn nhân vật?");
     if (!yes) { game.state = "playing"; return; }
@@ -1091,6 +1093,9 @@ async function requestExitToMenu() {
     }
     try { sessionStorage.removeItem("soa_resume"); } catch { /* storage unavailable */ }
     game.state = "menu";
+    game.endDeveloperTest();
+    document.getElementById("dev-meter").style.display="none";
+    applyGfx();
     game.player = null;
     game.talkTarget = null;
     game.hitStop = 0;
@@ -1130,12 +1135,53 @@ async function requestExitToMenu() {
 document.getElementById("btn-exit-to-menu").addEventListener("click", requestExitToMenu);
 
 
+// Developer Test: sandboxed in-memory character, no production save writes.
+const devModal=document.getElementById("dev-modal"), devMeter=document.getElementById("dev-meter");
+let devClass="paladin",devLow=true;
+const devSkillNames={1:[[0,"Ma trận hắc ám"]],2:[[0,"Gai băng + triệu hồi"]],3:[[0,"Cột lửa"]],4:[[0,"Sét 5 tia"],[1,"Vòng độc"],[2,"Sét + triệu hồi (cuồng nộ)"]],5:[[0,"Phun lửa đen"],[1,"Ba luồng tia"],[2,"Nhảy vồ"]]};
+function renderDeveloper(){
+  const d=game.devTest;
+  document.querySelectorAll("#dev-classes button").forEach(b=>b.classList.toggle("on",b.dataset.v===devClass));
+  document.querySelectorAll("#dev-gfx button").forEach(b=>b.classList.toggle("on",b.dataset.v===(devLow?"low":"high")));
+  document.querySelectorAll("#dev-bosses button").forEach(b=>b.classList.toggle("on",Number(b.dataset.floor)===d?.floorNum));
+  document.getElementById("dev-live").style.display=d?"block":"none";
+  if(!d)return;
+  document.querySelectorAll("#dev-art button").forEach(b=>{b.disabled=b.dataset.v==="hd"&&d.floorNum!==1;b.classList.toggle("on",b.dataset.v===(d.hd?"hd":"classic"));});
+  document.getElementById("dev-art-note").textContent=d.floorNum===1?"HD Vaelgor: 8 tư thế thử, chưa phải bản cuối.":"Boss này mới có Classic; HD sẽ bổ sung sau.";
+  const skills=document.getElementById("dev-skills");skills.textContent="";
+  for(const [step,label] of [...devSkillNames[d.floorNum],["rage","Cuồng nộ <50% HP"]]){const b=document.createElement("button");b.textContent=label;b.dataset.step=step;b.addEventListener("click",()=>{if(game.developerSkill(step)){devModal.style.display="none";}else showToast("Boss chưa sẵn sàng. Thử lại sau.");});skills.appendChild(b);}
+}
+function openDeveloper(){if(game.state!=="menu"&&!game.devTest)return;settingsModal.style.display="none";charModal.style.display="none";devModal.style.display="block";if(game.devTest){devClass=game.devTest.classId;devLow=game.gfxLow;}renderDeveloper();}
+function launchDeveloper(floor){
+  const hd=!!game.devTest?.hd&&floor===1;
+  menuAlive=false;if(menuRaf){cancelAnimationFrame(menuRaf);menuRaf=0;}
+  menuScreen.style.display="none";hud.style.display="block";devModal.style.display="none";
+  game.keys.clear();game.mouse.down=false;game.pad.attack=false;game.pad.move={x:0,y:0};
+  game.startDeveloperTest(floor,devClass,devLow,hd);document.body.classList.toggle("gfx-low",devLow);
+  devMeter.style.display="block";showToast("DEVELOPER TEST · Không ghi save · START mở bảng test", "#ffd94a");
+}
+document.getElementById("btn-dev-open").addEventListener("click",openDeveloper);
+document.getElementById("dev-close").addEventListener("click",()=>devModal.style.display="none");
+for(const b of document.querySelectorAll("#dev-bosses button"))b.addEventListener("click",()=>launchDeveloper(Number(b.dataset.floor)));
+for(const b of document.querySelectorAll("#dev-classes button"))b.addEventListener("click",()=>{devClass=b.dataset.v;renderDeveloper();});
+for(const b of document.querySelectorAll("#dev-gfx button"))b.addEventListener("click",()=>{devLow=b.dataset.v==="low";if(game.devTest){game.setGfx(devLow);document.body.classList.toggle("gfx-low",devLow);game.resetDeveloperMetrics();}renderDeveloper();});
+for(const b of document.querySelectorAll("#dev-art button"))b.addEventListener("click",()=>{game.setDeveloperHD(b.dataset.v==="hd");renderDeveloper();});
+document.getElementById("dev-reset").addEventListener("click",()=>{game.resetDeveloperMetrics();devModal.style.display="none";});
+document.getElementById("dev-exit").addEventListener("click",()=>{devModal.style.display="none";requestExitToMenu();});
+setInterval(()=>{
+  const d=game.devTest;if(!d)return;
+  const a=d.samples, n=a.length, total=a.reduce((s,x)=>s+x.dt,0), mean=(key)=>n?a.reduce((s,x)=>s+x[key],0)/n:0;
+  const sort=a.map(x=>x.dt).sort((a,b)=>a-b),p95=sort[Math.max(0,Math.ceil(n*.95)-1)]||0;
+  const label=d.hd?(game.vaelgorDetail?.ready?"HD thử":"HD đang tải"):"Classic";
+  devMeter.textContent=`TEST · ${game.gfxLow?"LOW":"HIGH"} · ${label}\n${n? (n*1000/total).toFixed(1):"—"} FPS · ${n?mean("work").toFixed(1):"—"} ms xử lý\nP95 frame: ${n?p95.toFixed(1):"—"} ms\nHD Boss: ${n?mean("hd").toFixed(2):"—"} ms\nMẫu: ${(total/1000).toFixed(1)}s · ${n} frame\nQuái: ${game.enemies.length} · Đạn: ${game.projectiles.length}\nVFX: ${game.fx.dynamic.length} · Cảnh báo: ${game.fx.telegraphs.length}\nSTART / O: Test`;
+},1000);
+
 // ---------- Menu navigation with the gamepad or the arrow keys ----------
 // Arrow keys and OK / Enter, read from key, code or keyCode: a TV remote's OK button is not always called "Enter"
 const NAV_BY_NAME = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", NumpadEnter: "enter", Select: "enter" };
 const NAV_BY_CODE = { 37: "left", 38: "up", 39: "right", 40: "down", 13: "enter", 23: "enter" };
 const navKey = (ev) => NAV_BY_NAME[ev.key] || NAV_BY_NAME[ev.code] || NAV_BY_CODE[ev.keyCode] || null;
-const MODAL_ORDER = ["confirm-modal", "death-modal", "victory-modal", "npc-modal", "diff-modal", "collection-modal", "settings-modal",
+const MODAL_ORDER = ["confirm-modal", "death-modal", "victory-modal", "npc-modal", "diff-modal", "collection-modal", "dev-modal", "settings-modal",
   "smith-modal", "merchant-modal", "skill-modal", "char-modal"];
 function activeBox() {
   for (const id of MODAL_ORDER) {
@@ -1290,14 +1336,14 @@ function routePad(st, dt) {
   if (P.has("A")) game.interact();
   if (P.has("LB")) game.usePotion("hp");
   if (P.has("RB")) game.usePotion("mp");
-  if (P.has("START")) toggleCharModal();
+  if (P.has("START")) game.devTest ? openDeveloper() : toggleCharModal();
   if (P.has("BACK")) toggleSkillModal();
   // Hold D-pad down for a moment to go back to camp
   if (st.held.has("DOWN")) {
     campHold += dt;
     if (campHold > 0.6) {
       campHold = -999;
-      game.returnToCamp();
+      if(game.devTest)openDeveloper();else game.returnToCamp();
     }
   } else campHold = 0;
 }
@@ -1339,12 +1385,14 @@ async function checkForUpdate() {
 }
 function safeToUpdate() {
   const box = activeBox();
+  if (game.devTest) return false;
   if (box === menuScreen) return true;
   return !box && game.state === "playing" && game.floor && game.floor.floorNum === 0;
 }
 checkForUpdate();
 setInterval(checkForUpdate, 60000);
 document.addEventListener("visibilitychange", () => {
+  if(game.devTest)game.devTest.lastFrame=0;
   if (document.visibilityState === "visible") checkForUpdate();
 });
 setInterval(() => {

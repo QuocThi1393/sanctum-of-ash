@@ -1025,3 +1025,15 @@ body.skill-art-ready .skill-slot .skill-cd { z-index: 2; font-size: 17px; }
 #set-exit-row { padding: 0 0 8px; }
 #set-exit-row .btn-gold { width: 100%; font-size: 13px; }
 body.big-ui #set-exit-row .btn-gold { font-size: 14px; }
+
+#dev-modal{width:min(640px,94vw);max-height:87vh;overflow-y:auto;}
+.dev-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0;}
+.dev-grid button,#dev-art button{padding:9px 6px;font-size:inherit;}
+#dev-meter{position:absolute;z-index:12;top:27%;left:10px;pointer-events:none;white-space:pre-line;background:rgba(12,12,18,.86);border:1px solid #967344;border-radius:5px;padding:7px 10px;font:14px/1.4 monospace;color:#e3dbb9;max-width:240px;}
+#dev-live .on,#dev-modal .on{color:#fff3b4;border-color:#ffd36c;background:#5e4325;}
+#dev-modal{display:none;top:50%;left:50%;transform:translate(-50%,-50%);z-index:59;}
+
+#dev-modal .dev-grid button{background:#251d31;color:#ede3cf;border:1px solid #755731;border-radius:4px;cursor:pointer;}
+#dev-modal .dev-grid button.on{background:#624624;border-color:#ffd36c;}
+#dev-modal button:disabled{opacity:.45;}
+#dev-modal button.pad-focus{outline:2px solid #ffdb73;outline-offset:1px;}

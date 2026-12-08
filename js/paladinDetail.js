@@ -107,3 +107,40 @@ export class NpcDetail extends PaladinDetail {
   }
   hide(){this.reset();if(this.overlay)this.overlay.style.display='none';}
 }
+
+// Vaelgor experimental multi-pose animation; one local patch, independent of the hero.
+const vaelgorFrames=[];
+let vaelgorRequested=false;
+function requestVaelgor(){if(vaelgorRequested||typeof Image==='undefined'||typeof document==='undefined')return;vaelgorRequested=true;load('assets/sprites/vaelgor_anim_trial.png',im=>{
+  if(im.width!==960||im.height!==141)return;
+  for(let i=0;i<8;i++){const b=pixels(im,i*120,0,120,141);b.ox=60;b.oy=135;vaelgorFrames.push(b);}
+});}
+export class VaelgorDetail extends PaladinDetail {
+  constructor(canvas){super(canvas);requestVaelgor();}
+  get ready(){return vaelgorFrames.length===8;}
+  drawBoss(frame,e,tint){
+    if(vaelgorFrames.length!==8||!this.base.parentElement)return false;
+    const px=Math.round(e.x),py=Math.round(e.y),v=e.vaelVisual||0;
+    if(px-frame.ox < -48||px-frame.ox>frame.w+48||py-frame.oy < -30||py-frame.oy>frame.h+80)return false;
+    let pose=0;
+    if(v>0)pose=v>.98?3:v>.5?6:v>.27?4:5;
+    else if(e.flashT>0)pose=7;
+    else if(e.vaelMelee>0)pose=e.vaelMelee>.25?4:5;
+    else if(e.vaelMoving&&!e.dormant)pose=1+(Math.floor((e.vaelWalk||0)*7)%2);
+    const b=vaelgorFrames[pose],w=weapon('boss_great',true),hands=[[99,66],[72,82],[80,80],[40,48],[104,88],[98,99],[48,12],[108,73]];
+    const hand=hands[pose],wx=px*S-b.ox+(e.flip?119-hand[0]:hand[0]),wy=py*S-b.oy+hand[1];
+    const angle=[.30,.48,.50,-1.1,1.6,2.1,0,1.0][pose];
+    const x=Math.max(0,px-46-frame.ox),y=Math.max(0,py-83-frame.oy),x2=Math.min(frame.w,px+47-frame.ox),y2=Math.min(frame.h,py+29-frame.oy);
+    const lw=x2-x,lh=y2-y;if(lw<=0||lh<=0)return false;
+    if(!this.patch||this.patch.w!==lw*S||this.patch.h!==lh*S)this.patch=createFrame(lw*S,lh*S);else clearFrame(this.patch);
+    const f=this.patch;f.ox=(frame.ox+x)*S;f.oy=(frame.oy+y)*S;
+    drawCompiledSprite(f,b,px*S,py*S,{flip:e.flip,flash:e.flashT>0,tint});
+    if(w)drawRotatedSprite(f,w.sprite,wx,wy,w.pivot[0],w.pivot[1],angle,{flip:e.flip,flash:e.flashT>0,tint});
+    this.x=x;this.y=y;this.lw=lw;this.lh=lh;
+    for(let j=0;j<lh;j++)for(let i=0;i<lw;i++){
+      const start=j*S*f.w+i*S;let proxy=0;for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const c=f.color[start+dy*f.w+dx];if(c)proxy=c;}
+      if(!proxy)continue;const idx=(y+j)*frame.w+x+i;proxy=f.color[start+f.w+1]||proxy;this.cells.push({idx,start,before:frame.color[idx],proxy});frame.color[idx]=proxy;const glow=f.light[start+f.w+1];if(glow)frame.light[idx]=glow;
+    }
+    this.active=true;return true;
+  }
+}
