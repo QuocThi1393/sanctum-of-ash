@@ -978,7 +978,9 @@ function saveUiPrefs() {
   try { localStorage.setItem("soa_ui", JSON.stringify(uiPrefs)); } catch { /* storage unavailable */ }
 }
 function renderSettings() {
-  document.getElementById("set-dev-row").style.display = game.state === "menu" || game.devTest ? "block" : "none";
+  const showDeveloper = game.state === "menu" || !!game.devTest;
+  document.getElementById("set-dev-row").style.display = showDeveloper ? "block" : "none";
+  settingsModal.dataset.padFirst = showDeveloper ? "#btn-dev-open" : "#vol-master";
   document.getElementById("set-exit-row").style.display = game.state === "playing" ? "block" : "none";
   for (const k of ["master", "music", "sfx"]) {
     const v = Math.round(sfx.vol[k] * 100);
@@ -1226,6 +1228,20 @@ function ensureFocus(box) {
 function moveFocus(box, dir) {
   const list = ensureFocus(box);
   if (!focusEl) return;
+  // Developer Test is left-aligned; geometry alone skips it from the volume slider on TV.
+  if (box === settingsModal && (dir === "up" || dir === "down")) {
+    const dev = document.getElementById("btn-dev-open");
+    if (list.includes(dev)) {
+      const links = {
+        "vol-master:up": "btn-dev-open",
+        "btn-dev-open:down": "vol-master",
+        "btn-dev-open:up": "btn-close-settings",
+        "btn-close-settings:down": "btn-dev-open",
+      };
+      const next = document.getElementById(links[focusEl.id + ":" + dir] || "");
+      if (next && list.includes(next)) { setFocus(next); sfx.click(); return; }
+    }
+  }
   if (focusEl.type === "range" && (dir === "left" || dir === "right")) {
     focusEl.value = Number(focusEl.value) + (dir === "right" ? 1 : -1) * (Number(focusEl.step) || 5);
     focusEl.dispatchEvent(new Event("input", { bubbles: true }));
