@@ -156,13 +156,14 @@ export function generateFloor(floorNum, opts = {}) {
   if (floorNum === LAIR_FLOOR) return generateLair(floorNum, theme, themeKey);
 
   // Combat floors: 9–11 rooms placed at random on a grid of cells, joined as a branching tree.
-  // The boss waits in the room farthest from the start.
+  // The boss waits in the room farthest from the start. A dungeon's Tầng Trên (opts.upper) has 7–9 rooms
+  // and no boss: its farthest room holds the stairs down, guarded by an elite pack.
   const countMul = opts.mobCountMul || 1;
   const CW = 18, CH = 15, GC = 5, GR = 4;
   const cols = GC * CW + 4, rows = GR * CH + 6;
   const grid = new Uint8Array(cols * rows);
 
-  const target = 9 + ((Math.random() * 3) | 0);
+  const target = (opts.upper ? 7 : 9) + ((Math.random() * 3) | 0);
   const cells = [{ c: 0, r: (Math.random() * GR) | 0 }];
   const used = new Set([cells[0].c * 10 + cells[0].r]);
   const edges = [];
@@ -193,7 +194,7 @@ export function generateFloor(floorNum, opts = {}) {
   }
   const types = cells.map(() => "mob");
   types[0] = "start";
-  types[bossIdx] = "boss";
+  types[bossIdx] = opts.upper ? "stairs" : "boss";
   const free = () => types.map((t, i) => i).filter((i) => types[i] === "mob");
   const deadEnds = free().filter((i) => adj[i].length === 1).sort(() => Math.random() - 0.5);
   const treasureN = cells.length >= 10 ? 2 : 1;
@@ -231,12 +232,12 @@ export function generateFloor(floorNum, opts = {}) {
 
   const rooms = [];
   cells.forEach((cell, i) => {
-    const boss = types[i] === "boss";
-    const w = boss ? bossRect.w : 10 + ((Math.random() * 4) | 0);
-    const h = boss ? bossRect.h : 8 + ((Math.random() * 4) | 0);
+    const boss = types[i] === "boss", big = boss || types[i] === "stairs";
+    const w = big ? bossRect.w : 10 + ((Math.random() * 4) | 0);
+    const h = big ? bossRect.h : 8 + ((Math.random() * 4) | 0);
     const x0 = 2 + cell.c * CW, y0 = 3 + cell.r * CH;
-    const x = boss ? bossRect.x : Math.max(2, Math.min(cols - 2 - w, x0 + ((CW - w) >> 1) + (((Math.random() * 3) | 0) - 1)));
-    const y = boss ? bossRect.y : Math.max(3, Math.min(rows - 2 - h, y0 + ((CH - h) >> 1) + (((Math.random() * 3) | 0) - 1)));
+    const x = big ? bossRect.x : Math.max(2, Math.min(cols - 2 - w, x0 + ((CW - w) >> 1) + (((Math.random() * 3) | 0) - 1)));
+    const y = big ? bossRect.y : Math.max(3, Math.min(rows - 2 - h, y0 + ((CH - h) >> 1) + (((Math.random() * 3) | 0) - 1)));
     for (let ty = y; ty < y + h; ty++) {
       for (let tx = x; tx < x + w; tx++) grid[ty * cols + tx] = 1;
     }
@@ -257,6 +258,30 @@ export function generateFloor(floorNum, opts = {}) {
     const tiles = carveCorridorTiles(grid, cols, rows, rooms[a].cx, rooms[a].cy, rooms[b].cx, rooms[b].cy);
     return { a, b, tiles };
   });
+
+  // Tầng Trên: the stairs down stand against the north wall of the farthest room, 7 tiles wide, clear of
+  // corridors; the 2 rows of floor under them are blocked (4: floor that cannot be walked on)
+  let stairs = null;
+  if (opts.upper) {
+    const r = rooms[bossIdx], SW = 7;
+    const fits = (x) => {
+      for (let tx = x - 1; tx <= x + SW; tx++) if (grid[(r.y - 1) * cols + tx] !== 0) return false;
+      for (let ty = r.y; ty < r.y + 2; ty++) for (let tx = x; tx < x + SW; tx++) if (grid[ty * cols + tx] !== 1) return false;
+      return true;
+    };
+    const mid = Math.round(r.cx - SW / 2);
+    let sx = -1;
+    for (let d = 0; d <= r.w && sx < 0; d++) {
+      for (const x of [mid - d, mid + d]) if (sx < 0 && x >= r.x + 3 && x + SW <= r.x + r.w - 3 && fits(x)) sx = x;
+    }
+    if (sx >= 0) {
+      for (let ty = r.y; ty < r.y + 2; ty++) for (let tx = sx; tx < sx + SW; tx++) grid[ty * cols + tx] = 4;
+      stairs = { x: (sx + SW / 2) * TILE, y: (r.y + 2) * TILE + 6, artX: sx * TILE + 3, artY: (r.y - 1) * TILE - 6, active: false };
+    } else {
+      // no clear wall (very rare): the stairs open in the floor at the room's centre, nothing blocked
+      stairs = { x: r.cx * TILE, y: r.cy * TILE + 26, artX: r.cx * TILE - 52, artY: r.cy * TILE - 22, active: false };
+    }
+  }
 
   const torches = [];
   const chests = [];
@@ -293,6 +318,12 @@ export function generateFloor(floorNum, opts = {}) {
         spawns.push({ ...rand(r), kind: guardKinds[i % guardKinds.length], elite: false });
       }
       chests.push({ x: (r.x + r.w - 3) * TILE, y: (r.y + 3) * TILE, opened: false });
+    } else if (r.type === "stairs") {
+      // the elite pack guarding the stairs down: the stairs open once they are all dead
+      spawns.push({ x: r.cx * TILE, y: (r.y + 5) * TILE, kind: eliteKind, elite: true, guard: true });
+      for (let i = 0; i < 2 * countMul; i++) {
+        spawns.push({ ...rand(r), y: (r.y + 3 + Math.random() * (r.h - 5)) * TILE, kind: guardKinds[i % guardKinds.length], elite: false, guard: true });
+      }
     } else if (r.type === "boss") {
       torches.push({ x: (r.x + 2) * TILE, y: (r.y + r.h - 2) * TILE, type: "brazier" });
       torches.push({ x: (r.x + r.w - 2) * TILE, y: (r.y + r.h - 2) * TILE, type: "brazier" });
@@ -304,8 +335,10 @@ export function generateFloor(floorNum, opts = {}) {
   const start = rooms[0];
   const bossRoom = rooms[bossIdx];
   const spawn = { x: start.cx * TILE, y: start.cy * TILE };
-  let portal, portal2 = null;
-  if (themeKey === 4) {
+  let portal = null, portal2 = null;
+  if (opts.upper) {
+    // Tầng Trên has no boss and no portal onward: the stairs lead down
+  } else if (themeKey === 4) {
     // Mephisto's room: gold portal ends the game, purple portal leads to the beast's lair
     portal = { x: (bossRoom.cx - 3) * TILE, y: (bossRoom.cy + 3) * TILE, targetFloor: 0, kind: "end", active: false };
     portal2 = { x: (bossRoom.cx + 3) * TILE, y: (bossRoom.cy + 3) * TILE, targetFloor: LAIR_FLOOR, kind: "lair", active: false };
@@ -315,7 +348,7 @@ export function generateFloor(floorNum, opts = {}) {
   const backPortal = { x: (start.x + 2.5) * TILE, y: start.cy * TILE, targetFloor: 0, active: true };
 
   const { pixels, w, h } = bakeMapPixels(grid, cols, rows, theme, floorNum);
-  const title = floorNum > 4 ? `Tầng ${floorNum}: Địa Ngục Vô Tận` : theme.name;
+  const title = floorNum > 4 ? `Tầng ${floorNum}: Địa Ngục Vô Tận` : `${theme.name} · ${opts.upper ? "Tầng Trên" : "Tầng Dưới"}`;
 
   return {
     floorNum,
@@ -333,7 +366,9 @@ export function generateFloor(floorNum, opts = {}) {
     torches,
     chests,
     spawns,
-    bossRoom,
+    bossRoom: opts.upper ? null : bossRoom,
+    upper: !!opts.upper,
+    stairs,
   };
 }
 
@@ -440,7 +475,7 @@ function bakeMapPixels(grid, cols, rows, theme, seed) {
       const px0 = tx * TILE, py0 = ty * TILE;
       const rnd = hash2(tx, ty, seed + 7);
 
-      if (t === 1 || t === 2 || t === 3) {
+      if (t >= 1 && t <= 4) {
         // Draw cobblestone floor
         const base = t === 2 ? C.carpet : ((tx + ty) & 1) ? C.floorA : C.floorB;
         for (let y = 0; y < TILE; y++) {
@@ -501,7 +536,7 @@ export function isWalkable(map, wx, wy, radius = 5) {
     const ty = Math.floor(y / TILE);
     if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return false;
     const t = map.grid[ty * map.cols + tx];
-    if (t === 0 || t === 3) return false;
+    if (t === 0 || t === 3 || t === 4) return false;
   }
   return true;
 }

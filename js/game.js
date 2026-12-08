@@ -26,6 +26,33 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
   img.src = "assets/camp/camp.png";
 }
 
+// The stairs down of a Tầng Trên (assets/props/stairs_down.png, 105 × 48): stamped into the floor's map once loaded
+const STAIRS_ART = { pixels: null, w: 0, h: 0, game: null };
+if (typeof Image !== "undefined" && typeof document !== "undefined") {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    Object.assign(STAIRS_ART, { pixels: new Uint32Array(g.getImageData(0, 0, img.width, img.height).data.buffer), w: img.width, h: img.height });
+    stampStairs(STAIRS_ART.game?.floor);
+  };
+  img.src = "assets/props/stairs_down.png";
+}
+function stampStairs(f) {
+  const a = STAIRS_ART, st = f?.stairs;
+  if (!st || st.stamped || !a.pixels) return;
+  st.stamped = true;
+  for (let y = 0; y < a.h; y++) {
+    for (let x = 0; x < a.w; x++) {
+      const c = a.pixels[y * a.w + x];
+      const wx = st.artX + x, wy = st.artY + y;
+      if ((c >>> 24) >= 128 && wx >= 0 && wy >= 0 && wx < f.w && wy < f.h) f.pixels[wy * f.w + wx] = c;
+    }
+  }
+}
+
 const VIEW_W = 480;
 const VIEW_H = 270;
 
@@ -51,7 +78,7 @@ const DIFF = {
   rangedBossSkillCd: 0.8, // ranged bosses: special attacks come back ×0,8 sooner
   beastBeam: [500, 1000], // Ma Khẩu's three fire beams: damage before armor (Thường, Địa Ngục)
   potionDropMul: 0.5, // potion drop chances from monsters, elites and chests ×0,5 (bosses still drop 1 + 1)
-  expMul: 0.5,        // experience from kills ×0,5
+  expMul: 0.25,       // experience from kills ×0,25 (each dungeon now has a Tầng Trên too)
 };
 // Forging at the camp: price and the chance of each item level, by the hero's level.
 // Item levels: Lv 1 = gear of Hầm 1 – 3, Lv 2 = Hầm 4 and Hang Ma Khẩu, Lv 3 and Lv 4 = the same in Địa Ngục; the last share is a Unique.
@@ -343,9 +370,12 @@ export class Game {
     return { maxHp, maxMp, atk, def, crit, spd, str, dex, int, vit, hasteMul, manaShield: fx.manaShield, uq };
   }
 
-  loadFloor(floorNum) {
-    this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount });
+  // opts.upper: the dungeon's Tầng Trên (entering a dungeon); opts.viaStairs: down to its Tầng Dưới, same dungeon
+  loadFloor(floorNum, opts = {}) {
+    this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
     CAMP_ART.game = this;
+    STAIRS_ART.game = this;
+    stampStairs(this.floor);
     if (floorNum === 0 && CAMP_ART.pixels && CAMP_ART.pixels.length === this.floor.w * this.floor.h) this.floor.pixels = CAMP_ART.pixels;
     if (floorNum > this.highestFloor) this.highestFloor = floorNum;
     if (this.difficulty === "hell" && floorNum > 0) this.floor.name += " · Địa Ngục";
@@ -357,8 +387,8 @@ export class Game {
     this.drops = [];
     this.pendingStrikes = [];
     this.bossAnnounced = false;
-    // Phoenix Soul and Zeus' Aegis come back in every dungeon
-    if (floorNum > 0 && this.player) {
+    // Phoenix Soul and Zeus' Aegis come back in every dungeon (not again on its Tầng Dưới)
+    if (floorNum > 0 && this.player && !opts.viaStairs) {
       this.player.phoenixUsed = false;
       this.player.aegisCd = 0;
     }
@@ -421,6 +451,7 @@ export class Game {
         projCol: def.projCol || "#ff5566",
         elite: !!sp.elite,
         boss: !!sp.boss,
+        guard: !!sp.guard, // guards the stairs down
         scale: sp.boss ? 1 : 1,
         flip: false,
         flashT: 0,
@@ -883,7 +914,7 @@ export class Game {
     if (kind === "hp") {
       if (p.hpPotions <= 0 || p.hp >= stats.maxHp) return;
       p.hpPotions--;
-      const heal = Math.round(stats.maxHp * 0.45 * (stats.uq.has("medusa") ? 2 : 1));
+      const heal = Math.round(stats.maxHp * 0.3 * (stats.uq.has("medusa") ? 2 : 1));
       p.hp = Math.min(stats.maxHp, p.hp + heal);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#4a0812", "#b81d38", "#ff687c", "#ffffff"] }, 0.8);
@@ -891,7 +922,7 @@ export class Game {
     } else {
       if (p.mpPotions <= 0 || p.mp >= stats.maxMp) return;
       p.mpPotions--;
-      const mana = Math.round(stats.maxMp * 0.5 * (stats.uq.has("medusa") ? 2 : 1));
+      const mana = Math.round(stats.maxMp * 0.3 * (stats.uq.has("medusa") ? 2 : 1));
       p.mp = Math.min(stats.maxMp, p.mp + mana);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#081e4a", "#1c62d8", "#6cc4ff", "#ffffff"] }, 0.8);
@@ -1069,6 +1100,23 @@ export class Game {
 
     const idx = this.enemies.indexOf(e);
     if (idx !== -1) this.enemies.splice(idx, 1);
+    const st = this.floor.stairs;
+    if (e.guard && st && !st.active && !this.enemies.some((x) => x.guard && x.hp > 0)) this.openStairs();
+  }
+
+  // The elite pack is down: the stairs to the Tầng Dưới open
+  openStairs() {
+    const st = this.floor.stairs;
+    st.active = true;
+    sfx.holy();
+    this.fx.spawn(FX_LIB.collectBurst, { x: st.x, y: st.y - 24, palette: ["#3b2404", "#c88612", "#ffd23f", "#ffffff"] }, 1.4);
+    this.ui.toast?.("Lối xuống Tầng Dưới đã mở!", "#ffd94a");
+  }
+
+  descendStairs() {
+    sfx.holy();
+    this.loadFloor(this.floor.floorNum, { viaStairs: true });
+    this.ui.toast?.(`Tiến vào ${this.floor.name}`);
   }
 
   gainExp(amount) {
@@ -1216,7 +1264,15 @@ export class Game {
       return;
     }
 
-    // 4. Portals
+    // 4. Stairs down (Tầng Trên)
+    const st = this.floor.stairs;
+    if (st && Math.hypot(st.x - p.x, st.y - p.y) < 40) {
+      if (st.active) this.descendStairs();
+      else this.ui.toast?.("Hạ nhóm Tinh Anh canh cầu thang để mở lối xuống");
+      return;
+    }
+
+    // 5. Portals
     for (const pt of [this.floor.portal, this.floor.portal2]) {
       if (pt && pt.active && Math.hypot(pt.x - p.x, pt.y - p.y) < 34) {
         this.usePortal(pt);
@@ -1243,7 +1299,7 @@ export class Game {
       return;
     }
     sfx.holy();
-    this.loadFloor(pt.targetFloor);
+    this.loadFloor(pt.targetFloor, { upper: pt.kind === "next" }); // the next dungeon starts on its Tầng Trên
     this.ui.toast?.(pt.kind === "camp" ? "Đã trở về Doanh Trại Lửa Trại" : `Tiến vào ${this.floor.name}`);
   }
 
@@ -1251,7 +1307,7 @@ export class Game {
     this.difficulty = difficulty === "hell" && this.hellUnlocked ? "hell" : "normal";
     sfx.holy();
     const done = this.difficulty === "hell" ? this.hellCleared : this.cleared;
-    this.loadFloor(Math.max(1, Math.min(floorNum, done + 1, 4)));
+    this.loadFloor(Math.max(1, Math.min(floorNum, done + 1, 4)), { upper: true });
     this.ui.toast?.(`Tiến vào ${this.floor.name}`);
   }
 
@@ -2075,6 +2131,10 @@ export class Game {
     if (!prompt && this.floor.altar && Math.hypot(this.floor.altar.x - p.x, this.floor.altar.y - p.y) < 34) {
       prompt = "[F] Mở Bệ Rèn & Dược Sư";
     }
+    const st = this.floor.stairs;
+    if (!prompt && st && Math.hypot(st.x - p.x, st.y - p.y) < 40) {
+      prompt = st.active ? "[F] Xuống Tầng Dưới" : "Hạ nhóm Tinh Anh canh cầu thang để mở lối xuống";
+    }
     for (const pt of [this.floor.portal, this.floor.portal2]) {
       if (prompt || !pt || !pt.active || Math.hypot(pt.x - p.x, pt.y - p.y) >= 34) continue;
       if (pt.kind === "end") prompt = "[F] Cổng Kết Thúc — hoàn thành game";
@@ -2370,6 +2430,11 @@ export class Game {
           mctx.fillText("?", x + w / 2, y + h / 2 + 1);
         }
       }
+    }
+    // Stairs down, once their room has been seen: dull while guarded, gold when open
+    if (f.stairs && roomAt(f.stairs.x, f.stairs.y - 8)?.seen) {
+      mctx.fillStyle = f.stairs.active ? "#ffd94a" : "#8a7a5a";
+      mctx.fillRect((f.stairs.x / TILE) * sx - 3, (f.stairs.y / TILE) * sy - 4, 7, 5);
     }
     // Portals
     for (const pt of [f.portal, f.portal2]) {
