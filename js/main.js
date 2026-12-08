@@ -59,8 +59,9 @@ let menuAlive = true;
 const menuArtwork = new Image();
 menuArtwork.onload = () => menuScreen.classList.add("menu-art-ready");
 menuArtwork.src = "assets/menu/sanctuary.jpg";
-let lastMenuT = performance.now();
+let lastMenuT = performance.now(), menuRaf = 0;
 function tickMenu(now) {
+  menuRaf = 0;
   if (!menuAlive || menuScreen.classList.contains("menu-art-ready")) return;
   const dt = Math.min(0.05, (now - lastMenuT) / 1000);
   lastMenuT = now;
@@ -69,9 +70,9 @@ function tickMenu(now) {
   menuFire.draw(menuFrame);
   composite(menuFrame, menuImg.data, hex("#0a0810"), 1.15);
   menuCtx.putImageData(menuImg, 0, 0);
-  requestAnimationFrame(tickMenu);
+  menuRaf = requestAnimationFrame(tickMenu);
 }
-requestAnimationFrame(tickMenu);
+menuRaf = requestAnimationFrame(tickMenu);
 
 function showToast(msg, color = "#f4d27a") {
   const stack = document.getElementById("toast-stack");
@@ -686,6 +687,7 @@ function toggleSkillModal() {
 
 function startGame(classId, continueSave) {
   menuAlive = false;
+  if (menuRaf) { cancelAnimationFrame(menuRaf); menuRaf = 0; }
   menuScreen.style.display = "none";
   hud.style.display = "block";
   game.startClass(classId, { continueSave });
@@ -702,6 +704,8 @@ function startGame(classId, continueSave) {
 
 // Build Class Selection Cards with compiled pixel sprite preview
 const classGrid = document.getElementById("class-grid");
+function buildClassCards() {
+classGrid.textContent = "";
 for (const cls of Object.values(CLASSES)) {
   const card = document.createElement("div");
   card.className = "class-card";
@@ -755,7 +759,7 @@ for (const cls of Object.values(CLASSES)) {
   };
   drawPrev();
   const previewTimer = setInterval(() => {
-    if (!menuAlive || card.classList.contains("has-art")) { clearInterval(previewTimer); return; }
+    if (!menuAlive || !card.isConnected || card.classList.contains("has-art")) { clearInterval(previewTimer); return; }
     prevIdx ^= 1;
     drawPrev();
   }, 420);
@@ -769,6 +773,8 @@ for (const cls of Object.values(CLASSES)) {
 
   classGrid.appendChild(card);
 }
+}
+buildClassCards();
 
 // Input Listeners
 function updateMousePos(ev) {
@@ -844,11 +850,7 @@ window.addEventListener("keydown", (ev) => {
   else if (ev.code === "KeyK") toggleSkillModal();
   else if (ev.code === "KeyO") toggleSettings();
   else if (ev.code === "Escape") {
-    charModal.style.display = "none";
-    skillModal.style.display = "none";
-    diffModal.style.display = "none";
-    smithModal.style.display = "none";
-    merchantModal.style.display = "none";
+    if (!ev.repeat) requestExitToMenu();
   }
 });
 
@@ -975,6 +977,7 @@ function saveUiPrefs() {
   try { localStorage.setItem("soa_ui", JSON.stringify(uiPrefs)); } catch { /* storage unavailable */ }
 }
 function renderSettings() {
+  document.getElementById("set-exit-row").style.display = game.state === "playing" ? "block" : "none";
   for (const k of ["master", "music", "sfx"]) {
     const v = Math.round(sfx.vol[k] * 100);
     document.getElementById(`vol-${k}`).value = v;
@@ -1063,6 +1066,69 @@ function answerConfirm(yes) {
 }
 document.getElementById("confirm-yes").addEventListener("click", () => answerConfirm(true));
 document.getElementById("confirm-no").addEventListener("click", () => answerConfirm(false));
+
+// Return to class select without leaving the TV app or reloading the web page.
+let exitInProgress = false;
+async function requestExitToMenu() {
+  if (exitInProgress || game.state !== "playing" || !game.player || confirmResolve || updating) return;
+  exitInProgress = true;
+  game.keys.clear();
+  game.mouse.down = false;
+  game.pad.attack = false;
+  game.pad.move = { x: 0, y: 0 };
+  game.state = "exit-confirm"; // freeze gameplay while deciding
+  const inDungeon = game.floor?.floorNum > 0;
+  try {
+    const yes = await askConfirm(inDungeon
+      ? "Lưu nhân vật và về màn hình chọn nhân vật? Lần chơi tiếp sẽ bắt đầu ở lửa trại; tiến trình trận đánh và đồ chưa nhặt không được lưu."
+      : "Lưu tiến trình và về màn hình chọn nhân vật?");
+    if (!yes) { game.state = "playing"; return; }
+    if (!game.saveGame()) {
+      game.state = "playing";
+      settingsModal.style.display = "none";
+      showToast("Không thể lưu tiến trình. Chưa thoát game.", "#ff7777");
+      return;
+    }
+    try { sessionStorage.removeItem("soa_resume"); } catch { /* storage unavailable */ }
+    game.state = "menu";
+    game.player = null;
+    game.talkTarget = null;
+    game.hitStop = 0;
+    game.shakeT = 0;
+    game.shakeAmp = 0;
+    game.campfireHealAcc = 0;
+    game.minimapAt = 0;
+    game.keys.clear();
+    game.mouse.down = false;
+    game.pad.attack = false;
+    game.pad.move = { x: 0, y: 0 };
+    game.pad.aim = null;
+    game.pad.lastMoveAng = null;
+    campHold = 0;
+    game.paladinDetail.reset();
+    for (const detail of Object.values(game.npcDetails || {})) detail.hide();
+    if (game.paladinDetail.overlay) game.paladinDetail.overlay.style.display = "none";
+    music.wanted = null;
+    music.fadeOut();
+    for (const el of document.querySelectorAll(".modal")) el.style.display = "none";
+    hud.style.display = "none";
+    document.getElementById("toast-stack").textContent = "";
+    menuAlive = true;
+    menuScreen.style.display = "flex";
+    buildClassCards(); // refresh levels and Continue/New buttons from the just-written saves
+    setFocus(null);
+    focusBox = null;
+    if (!menuScreen.classList.contains("menu-art-ready")) {
+      lastMenuT = performance.now();
+      if (!menuRaf) menuRaf = requestAnimationFrame(tickMenu);
+    }
+  } finally {
+    if (game.state === "exit-confirm") game.state = "playing";
+    exitInProgress = false;
+  }
+}
+document.getElementById("btn-exit-to-menu").addEventListener("click", requestExitToMenu);
+
 
 // ---------- Menu navigation with the gamepad or the arrow keys ----------
 // Arrow keys and OK / Enter, read from key, code or keyCode: a TV remote's OK button is not always called "Enter"
@@ -1238,7 +1304,7 @@ function routePad(st, dt) {
 requestAnimationFrame(padLoop);
 
 // ---------- TV app: the remote's Back button ----------
-// Returns true when the game used it (closed a menu); false lets the app ask to exit
+// Close a modal first; in gameplay ask to return to class selection. Only the class menu lets the app ask to exit.
 window.__tvBack = () => {
   if (game.state === "dialog") {
     endBossDialog();
@@ -1247,6 +1313,10 @@ window.__tvBack = () => {
   const box = activeBox();
   if (box && box !== menuScreen) {
     closeBox(box);
+    return true;
+  }
+  if (game.state === "playing" || game.state === "exit-confirm") {
+    requestExitToMenu();
     return true;
   }
   return false;

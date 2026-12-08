@@ -1,0 +1,104 @@
+// Local 3x art patch, not a higher resolution world. A low-res proxy participates in the
+// existing actor/foreground order; cells touched by foreground effects keep that proxy.
+import { WEAPON_SPRITES, WEAPON_PIVOT, drawCompiledSprite, drawRotatedSprite } from './sprites.js';
+import { createFrame, clearFrame } from '../pixelfx/core/fx.js';
+const S=3;
+function pixels(img,x,y,w,h) {
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const ctx=cv.getContext('2d');ctx.drawImage(img,x,y,w,h,0,0,w,h);
+  const d=ctx.getImageData(0,0,w,h).data;
+  const color=new Uint32Array(w*h);
+  for(let i=0;i<color.length;i++) if(d[i*4+3]>=128) color[i]=(0xff000000 | d[i*4] | d[i*4+1]<<8 | d[i*4+2]<<16)>>>0;
+  return {w,h,ox:33,oy:75,color,light:new Uint32Array(w*h)};
+}
+function load(path,fn){const im=new Image();im.onload=()=>{try{fn(im)}catch(e){console.warn('Paladin detail unavailable',e)}};im.src=path;}
+const body=[];let sword=null;
+if(typeof Image!=='undefined'&&typeof document!=='undefined'){
+  load('assets/sprites/paladin_hd.png',im=>{if(im.width!==132||im.height!==81)return;body.push(pixels(im,0,0,66,81),pixels(im,66,0,66,81));});
+  load('assets/sprites/paladin_sword_hd.png',im=>{if(im.width===21&&im.height===48)sword=pixels(im,0,0,21,48);});
+}
+const weapons=new Map();
+function upscale(w){const a={w:w.w*S,h:w.h*S,color:new Uint32Array(w.w*w.h*S*S),light:new Uint32Array(w.w*w.h*S*S)};for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++){const i=(y/S|0)*w.w+(x/S|0),j=y*a.w+x;a.color[j]=w.color[i];a.light[j]=w.light[i];}return a;}
+function weapon(key){if(key==='sword'||key==='paladin_sword'){key='paladin_sword';if(sword)return {sprite:sword,pivot:[10,37]};}const w=WEAPON_SPRITES[key],p=WEAPON_PIVOT[key];if(!w||!p)return null;if(!weapons.has(key))weapons.set(key,upscale(w));return {sprite:weapons.get(key),pivot:p.map(x=>x*S)};}
+function mixed(c,b,l){const a=(c>>>24)/255,ia=1-a;const r=Math.min(255,Math.round((c&255)*a+(b&255)*ia)+(l&255));const g=Math.min(255,Math.round((c>>>8&255)*a+(b>>>8&255)*ia)+(l>>>8&255));const bl=Math.min(255,Math.round((c>>>16&255)*a+(b>>>16&255)*ia)+(l>>>16&255));return (0xff000000|bl<<16|g<<8|r)>>>0;}
+export class PaladinDetail {
+  constructor(canvas){this.base=canvas;this.patch=null;this.active=false;this.cells=[];this.out=null;this.overlay=null;this.box=null;this.updateBox=()=>{this.box=null;};if(typeof window!=='undefined')window.addEventListener('resize',this.updateBox);}
+  reset(){this.active=false;this.cells.length=0;}
+  // Place the detail at exactly the original logical footprint/anchor.
+  draw(frame,p,animIdx,weaponKey,angle){
+    if(body.length!==2||!this.base.parentElement)return false;
+    const w=weapon(weaponKey);if(!w)return false;
+    const px=Math.round(p.x),py=Math.round(p.y);const b=body[animIdx];
+    // Main gauntlet in the selected portrait is on the screen-left; mirror both layers.
+    const hx=p.flip?65-24:24,hy=53+animIdx*2;
+    const wx=px*S-b.ox+hx,wy=py*S-b.oy+hy;
+    const r=Math.ceil(Math.hypot(Math.max(w.pivot[0],w.sprite.w-w.pivot[0]),Math.max(w.pivot[1],w.sprite.h-w.pivot[1]))/S)+1;
+    const x=Math.max(0,Math.min(px-11,Math.floor(wx/S)-r)-frame.ox),y=Math.max(0,Math.min(py-25,Math.floor(wy/S)-r)-frame.oy);
+    const x2=Math.min(frame.w,Math.max(px+11,Math.ceil(wx/S)+r+1)-frame.ox),y2=Math.min(frame.h,Math.max(py+2,Math.ceil(wy/S)+r+1)-frame.oy);
+    const lw=x2-x,lh=y2-y;if(lw<=0||lh<=0)return false;
+    if(!this.patch||this.patch.w!==lw*S||this.patch.h!==lh*S)this.patch=createFrame(lw*S,lh*S);
+    else clearFrame(this.patch);
+    const f=this.patch;f.ox=(frame.ox+x)*S;f.oy=(frame.oy+y)*S;
+    drawCompiledSprite(f,b,px*S,py*S,{flip:p.flip,flash:p.flashT>0});
+    const swordKey=weaponKey==='sword'||weaponKey==='paladin_sword';
+    drawRotatedSprite(f,w.sprite,wx,wy,w.pivot[0],w.pivot[1],angle+(swordKey?1.65:0),{flip:p.flip});
+    this.x=x;this.y=y;this.lw=lw;this.lh=lh;
+    for(let j=0;j<lh;j++)for(let i=0;i<lw;i++){
+      let proxy=0;const start=j*S*f.w+i*S;for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const c=f.color[start+dy*f.w+dx];if(c)proxy=c;}
+      if(!proxy || (p.dashT>0 && ((x+i+y+j)&1)))continue;const idx=(y+j)*frame.w+x+i;
+      const center=f.color[start+f.w+1];if(center)proxy=center;
+      this.cells.push({idx,start,before:frame.color[idx],proxy});frame.color[idx]=proxy;
+      const glow=f.light[start+f.w+1];if(glow)frame.light[idx]=glow;
+    }
+    this.active=true;return true;
+  }
+  finish(frame,bg){
+    if(!this.active){if(this.overlay)this.overlay.style.display='none';return;}
+    if(!this.overlay){const cv=document.createElement('canvas');cv.setAttribute('aria-hidden','true');Object.assign(cv.style,{position:'absolute',left:'0',top:'0',pointerEvents:'none',zIndex:'1',imageRendering:'pixelated'});this.base.parentElement.appendChild(cv);this.overlay=cv;}
+    const cv=this.overlay,f=this.patch;
+    if(cv.width!==f.w||cv.height!==f.h){cv.width=f.w;cv.height=f.h;}
+    if(!this.out||this.out.width!==f.w||this.out.height!==f.h)this.out=new ImageData(f.w,f.h);
+    const out=new Uint32Array(this.out.data.buffer);out.fill(0);
+    for(const c of this.cells){
+      // Later actor / fog / VFX changed the cell: preserve engine's final pixel & depth order.
+      if(frame.color[c.idx]!==c.proxy)continue;
+      const back=mixed(c.before,bg[c.idx],0),light=frame.light[c.idx];
+      for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const i=c.start+dy*f.w+dx;out[i]=mixed(f.color[i]||back,back,light);}
+    }
+    cv.getContext('2d').putImageData(this.out,0,0);
+    if(!this.box){const r=this.base.getBoundingClientRect(),pr=this.base.parentElement.getBoundingClientRect(),s=Math.min(r.width/frame.w,r.height/frame.h);this.box={s,x:r.left-pr.left+(r.width-frame.w*s)/2,y:r.top-pr.top+(r.height-frame.h*s)/2};}
+    const {s,x,y}=this.box;Object.assign(cv.style,{display:'block',width:`${this.lw*s}px`,height:`${this.lh*s}px`,transform:`translate(${x+this.x*s}px,${y+this.y*s}px)`});
+  }
+}
+
+// Static high-resolution NPC artwork. Cached opaque cells, no weapon rotation or extra effects.
+const npcArt = new Map();
+if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
+  for (const [id, w, h] of [['smith',78,90],['merchant',66,81]]) {
+    load(`assets/sprites/${id}_hd.png`, im => {
+      if (im.width !== w || im.height !== h) return;
+      const sprite=pixels(im,0,0,w,h), cells=[];
+      for(let j=0;j<h/S;j++) for(let i=0;i<w/S;i++){
+        const start=j*S*w+i*S; let proxy=0;
+        for(let dy=0;dy<S;dy++) for(let dx=0;dx<S;dx++){const c=sprite.color[start+dy*w+dx];if(c)proxy=c;}
+        if(proxy)cells.push({i,j,start,proxy:sprite.color[start+w+1]||proxy});
+      }
+      npcArt.set(id,{sprite,cells});
+    });
+  }
+}
+export class NpcDetail extends PaladinDetail {
+  constructor(canvas,id){super(canvas);this.id=id;}
+  drawStatic(frame,n){
+    const a=npcArt.get(this.id);if(!a||!this.base.parentElement)return false;
+    this.patch=a.sprite;this.lw=a.sprite.w/S;this.lh=a.sprite.h/S;
+    this.x=Math.round(n.x)-Math.floor(this.lw/2)-frame.ox;
+    this.y=Math.round(n.y)-this.lh+2-frame.oy;
+    if(this.x>=frame.w||this.y>=frame.h||this.x+this.lw<=0||this.y+this.lh<=0)return false;
+    for(const c of a.cells){const x=this.x+c.i,y=this.y+c.j;if(x<0||y<0||x>=frame.w||y>=frame.h)continue;
+      const idx=y*frame.w+x;this.cells.push({idx,start:c.start,before:frame.color[idx],proxy:c.proxy});frame.color[idx]=c.proxy;
+    }
+    this.active=true;return true;
+  }
+  hide(){this.reset();if(this.overlay)this.overlay.style.display='none';}
+}

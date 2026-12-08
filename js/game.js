@@ -8,6 +8,7 @@ import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
 import { painterFor } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
+import { PaladinDetail, NpcDetail } from "./paladinDetail.js";
 
 // The camp painted with pixelcore (assets/camp/camp.png, the size of the camp map): once loaded it replaces the
 // camp's plain tiles. The fire, braziers, torches, portal, NPCs and their props are still drawn on top of it.
@@ -159,6 +160,8 @@ export class Game {
     this.canvas.width = VIEW_W;
     this.canvas.height = VIEW_H;
     this.ctx = canvas.getContext("2d");
+    this.paladinDetail = new PaladinDetail(canvas);
+    this.npcDetails = {smith: new NpcDetail(canvas,"smith"), merchant: new NpcDetail(canvas,"merchant")};
 
     this.minimapCanvas = minimapCanvas;
     this.minimapCtx = minimapCanvas.getContext("2d");
@@ -233,8 +236,9 @@ export class Game {
     const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared,
       hellUnlocked: this.hellUnlocked, hellCleared: this.hellCleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
-    try { localStorage.setItem(SAVE_PREFIX + p.classId, JSON.stringify(data)); } catch { /* storage unavailable */ }
+    try { localStorage.setItem(SAVE_PREFIX + p.classId, JSON.stringify(data)); } catch { return false; }
     this.lastSave = performance.now();
+    return true;
   }
 
   startClass(classId, opts = {}) {
@@ -1636,13 +1640,14 @@ export class Game {
   triggerBossSkill(e) {
     const p = this.player;
     const tx = p.x, ty = p.y;
+    const strikeFloor = this.floor;
     e.swingT = e.swingDur = 0.5;
     if (e.kind === "boss_vaelgor") {
       sfx.bossRoar();
       this.fx.spawn(FX_LIB.hexSigil, { x: tx, y: ty }, 1.2);
       this.fx.addTelegraph(tx, ty, 44, 0.85, "#ff3858");
       setTimeout(() => {
-        if (this.state === "playing") this.fx.spawn(FX_LIB.darkExplosion, { x: tx, y: ty }, 1.3);
+        if (this.state === "playing" && this.floor === strikeFloor) this.fx.spawn(FX_LIB.darkExplosion, { x: tx, y: ty }, 1.3);
       }, 650);
       this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 44, dmg: Math.round(e.atk * 1.65 * DIFF.bossSkillMul), shake: 3, sound: "fireball" });
     } else if (e.kind === "boss_malakor") {
@@ -1738,7 +1743,7 @@ export class Game {
       sfx.bossRoar();
       this.fx.addTelegraph(tx, ty, 52, 0.9, "#ff7a22");
       setTimeout(() => {
-        if (this.state === "playing") this.fx.spawn(FX_LIB.flamePillar, { x: tx, y: ty }, 1.6);
+        if (this.state === "playing" && this.floor === strikeFloor) this.fx.spawn(FX_LIB.flamePillar, { x: tx, y: ty }, 1.6);
       }, 600);
       this.pendingStrikes.push({ t: 0.9, fromEnemy: true, x: tx, y: ty, r: 52, dmg: Math.round(e.atk * 1.8 * DIFF.bossSkillMul), shake: 4, sound: "fireball" });
     }
@@ -2158,6 +2163,8 @@ export class Game {
     this.fx.drawLayer("back");
 
     const frame = this.fx.frame;
+    this.paladinDetail.reset();
+    for(const detail of Object.values(this.npcDetails)) detail.reset();
     const paint = painterFor(frame);
     paint.place(0, 0);
     this.vfx.draw(frame, "ground");
@@ -2238,20 +2245,23 @@ export class Game {
         const animIdx = moving ? ((p.walkPhase * 0.6) | 0) & 1 : (nowTick & 1);
         // Ground shadow
         paint.rect(p.x - 7, p.y - 1, 14, 2, hex("#08060c"), 0.72);
-        drawCompiledSprite(frame, spr, p.x, p.y, {
-          flip: p.flip,
-          flash: p.flashT > 0,
-          alpha: p.dashT > 0 ? 0.6 : 1,
-          animIdx,
-        });
-        // Held weapon: the equipped weapon type, or the class's own weapon when nothing is equipped
+        // The detailed Paladin keeps the existing hitbox and animation selection.
         const rig = HERO_RIG[p.classId];
         const swingT = p.swingT > 0 ? 1 - p.swingT / 0.28 : 1;
-        drawHeldWeapon(frame, spr[animIdx], rig.hand, p.x, p.y, p.equipped.weapon?.wtype || rig.weapon, swingAngle(swingT), {
-          flip: p.flip,
-          alpha: p.dashT > 0 ? 0.6 : 1,
-          yOff: animIdx,
-        });
+        const weaponKey = p.equipped.weapon?.wtype || rig.weapon;
+        if (!(p.classId === "paladin" && this.paladinDetail.draw(frame, p, animIdx, weaponKey, swingAngle(swingT)))) {
+          drawCompiledSprite(frame, spr, p.x, p.y, {
+            flip: p.flip,
+            flash: p.flashT > 0,
+            alpha: p.dashT > 0 ? 0.6 : 1,
+            animIdx,
+          });
+          drawHeldWeapon(frame, spr[animIdx], rig.hand, p.x, p.y, weaponKey, swingAngle(swingT), {
+            flip: p.flip,
+            alpha: p.dashT > 0 ? 0.6 : 1,
+            yOff: animIdx,
+          });
+        }
         if (p.shieldT > 0 && !this.gfxLow) {
           paint.glow(p.x, p.y - 14, 18, hex("#ffd94a"), 0.35);
         }
@@ -2326,6 +2336,8 @@ export class Game {
     this.fx.drawLayer("front");
     this.fx.drawFloaters();
     this.fx.endFrame(this.ctx);
+    this.paladinDetail.finish(frame, this.fx.bgSlice);
+    for(const detail of Object.values(this.npcDetails)) detail.finish(frame,this.fx.bgSlice);
 
     // Low graphics: the minimap is redrawn 5 times a second instead of every frame
     const t = performance.now();
@@ -2346,9 +2358,10 @@ export class Game {
     const spr = NPC_SPRITES[n.id];
     const animIdx = ((performance.now() / 420) | 0) & 1;
     paint.rect(n.x - 7, n.y - 1, 14, 2, hex("#08060c"), 0.72);
-    drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
+    const detailed = this.npcDetails[n.id]?.drawStatic(frame,n) || false;
+    if (!detailed) drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
     const mk = this.npcMarker(n.id);
-    if (mk) this.drawMark(paint, n.x, n.y - ((spr && spr[0] && spr[0].h) || 30) - 12 + Math.round(Math.sin(performance.now() / 260)), mk);
+    if (mk) this.drawMark(paint, n.x, n.y - (detailed ? this.npcDetails[n.id].lh : ((spr && spr[0] && spr[0].h) || 30)) - 12 + Math.round(Math.sin(performance.now() / 260)), mk);
     const rig = NPC_RIG[n.id];
     if (!rig) return;
     const cyc = (performance.now() / 1000) % 1.8;
@@ -2359,7 +2372,7 @@ export class Game {
       if (d < 160 && this.state === "playing") sfx.anvil(0.45 * (1 - d / 160));
       this.fx.spawn(FX_LIB.hitSpark, { x: n.propX - 3, y: n.propY - 10, palette: ["#4a1a04", "#c85a10", "#ffb030", "#ffffff"] }, 0.3);
     }
-    drawHeldWeapon(frame, spr[animIdx], rig.hand, n.x, n.y, rig.weapon, swingAngle(cyc < 0.42 ? cyc / 0.42 : 1), { yOff: animIdx });
+    if (!detailed) drawHeldWeapon(frame, spr[animIdx], rig.hand, n.x, n.y, rig.weapon, swingAngle(cyc < 0.42 ? cyc / 0.42 : 1), { yOff: animIdx });
   }
 
   // A pixel "!" or "?" with a dark outline, centred on x, top at y
