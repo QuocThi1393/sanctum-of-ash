@@ -306,7 +306,7 @@ export function generateFloor(floorNum, opts = {}) {
   const spawn = { x: start.cx * TILE, y: start.cy * TILE };
   let portal, portal2 = null;
   if (themeKey === 4) {
-    // Meshifto's room: gold portal ends the game, purple portal leads to the beast's lair
+    // Mephisto's room: gold portal ends the game, purple portal leads to the beast's lair
     portal = { x: (bossRoom.cx - 3) * TILE, y: (bossRoom.cy + 3) * TILE, targetFloor: 0, kind: "end", active: false };
     portal2 = { x: (bossRoom.cx + 3) * TILE, y: (bossRoom.cy + 3) * TILE, targetFloor: LAIR_FLOOR, kind: "lair", active: false };
   } else {

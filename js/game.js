@@ -31,8 +31,8 @@ const VIEW_H = 270;
 
 // Difficulty tuning — change these numbers to make the game easier or harder.
 const DIFF = {
-  mobAtk: 2.4,        // normal monsters & elites: damage ×2,4
-  mobHp: 3.9,         // normal monsters & elites: HP ×3,9
+  mobAtk: 3.12,       // normal monsters & elites: damage ×3,12 (2,4 +30%)
+  mobHp: 5.07,        // normal monsters & elites: HP ×5,07 (3,9 +30%)
   eliteHp: 3,         // elites on top of that: HP ×3
   eliteAtk: 2,        // elites on top of that: damage ×2
   mobCount: 2,        // monsters per room ×2
@@ -44,7 +44,14 @@ const DIFF = {
   hellBossHp: 2.2,    // Địa Ngục bosses: HP ×2,2
   hellBossAtk: 2.4,   // Địa Ngục bosses: damage ×2,4
   hellBossSpd: 1.8,   // Địa Ngục bosses: move speed and attack speed ×1,8
-  gearDropMul: 0.5,   // item drop chances ×0.5 (monsters, elites, bosses, chests)
+  gearDropMul: 0.5,   // item drop chances ×0.5 (monsters, elites, chests); a boss always drops 2 items
+  bossAtkUp: 1.25,    // bosses except Hắc Viêm Ma Khẩu: damage ×1,25
+  meleeBossSpd: 0.7,  // close-combat bosses (Vaelgor, Ma Khẩu): move speed ×0,7
+  rangedBossShot: 1.5, // ranged bosses (Malakor, Ignis, Mephisto): their shots fly ×1,5 faster
+  rangedBossSkillCd: 0.8, // ranged bosses: special attacks come back ×0,8 sooner
+  beastBeam: [500, 1000], // Ma Khẩu's three fire beams: damage before armor (Thường, Địa Ngục)
+  potionDropMul: 0.5, // potion drop chances from monsters, elites and chests ×0,5 (bosses still drop 1 + 1)
+  expMul: 0.5,        // experience from kills ×0,5
 };
 // Forging at the camp: price and the chance of each item level, by the hero's level.
 // Item levels: Lv 1 = gear of Hầm 1 – 3, Lv 2 = Hầm 4 and Hang Ma Khẩu, Lv 3 and Lv 4 = the same in Địa Ngục; the last share is a Unique.
@@ -110,12 +117,12 @@ const MONSTER_DEFS = {
   frost_imp:{ name: "Quỷ Băng",          hp: 44, atk: 12, spd: 42, range: 105, cd: 1.55, exp: 25, sprite: "frost_imp", ranged: true, projCol: "#62dcff" },
 
   boss_vaelgor: { name: "Lord Vaelgor — Kỵ Sĩ Tử Thần", hp: 5500, atk: 19, spd: 46, range: 26, cd: 1.25, exp: 240, sprite: "boss_vaelgor", boss: true },
-  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 5400, atk: 17, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true },
-  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 5600, atk: 15, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true },
+  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 5400, atk: 17, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true, ranged: true, projCol: "#7fe0ff" },
+  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 5600, atk: 15, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true, ranged: true, projCol: "#ff8a2e" },
 
   hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 80, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
   fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 13, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
-  boss_meshifto: { name: "Chúa Quỷ Meshifto", hp: 6700, atk: 17, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
+  boss_meshifto: { name: "Chúa Quỷ Mephisto", hp: 6700, atk: 17, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
   boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 6800, atk: 16, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
 };
 
@@ -141,6 +148,8 @@ export class Game {
     this.state = "menu"; // menu | playing | dead
     this.floor = null;
     this.highestFloor = 1;
+    this.hellUnlocked = false; // this hero beat Hắc Viêm Ma Khẩu: Địa Ngục opens
+    this.hellCleared = 0;      // Địa Ngục dungeons 1–4 whose boss is down (its own progress)
     this.player = null;
     this.enemies = [];
     this.projectiles = [];
@@ -194,7 +203,8 @@ export class Game {
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
       "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed"];
-    const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared, player: {} };
+    const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared,
+      hellUnlocked: this.hellUnlocked, hellCleared: this.hellCleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
     try { localStorage.setItem(SAVE_PREFIX + p.classId, JSON.stringify(data)); } catch { /* storage unavailable */ }
     this.lastSave = performance.now();
@@ -257,6 +267,8 @@ export class Game {
 
     this.highestFloor = 1;
     this.cleared = 0; // dungeons 1–4 whose boss is down: the next one can be chosen at the camp portal
+    this.hellUnlocked = false;
+    this.hellCleared = 0;
     this.difficulty = "normal";
     if (opts.continueSave) {
       try {
@@ -266,6 +278,9 @@ export class Game {
           this.player.equipped = { weapon: null, armor: null, relic: null, relic2: null, ...s.player.equipped };
           this.highestFloor = s.highestFloor || 1;
           this.cleared = s.cleared ?? Math.max(0, Math.min(4, this.highestFloor - 1)); // older saves: reaching a floor means the boss before it fell
+          // Địa Ngục is now per hero with its own progress. Older saves: open if Hell was open and this hero beat Mephisto; progress starts over.
+          this.hellUnlocked = s.hellUnlocked ?? (!!this.meta.hellUnlocked && this.cleared >= 4);
+          this.hellCleared = s.hellCleared ?? 0;
           if (this.player.level < MAX_LEVEL) this.player.nextExp = expNeed(this.player.level); // EXP table may have changed since the save
           const uids = [...this.player.inventory, ...Object.values(this.player.equipped)].filter(Boolean).map((i) => i.uid);
           setNextItemId(Math.max(0, ...uids) + 1);
@@ -382,8 +397,8 @@ export class Game {
       const isHell = this.difficulty === "hell";
       const hell = isHell ? DIFF.hellMul : 1;
       const hpMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossHp : 1) : DIFF.mobHp * hell;
-      const atkMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossAtk : 1) : DIFF.mobAtk * hell;
-      const spdMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossSpd : 1) : hell;
+      const atkMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossAtk : 1) * (sp.kind !== "boss_beast" ? DIFF.bossAtkUp : 1) : DIFF.mobAtk * hell;
+      const spdMul = sp.boss ? DIFF.bossMul * (isHell ? DIFF.hellBossSpd : 1) * (def.ranged ? 1 : DIFF.meleeBossSpd) : hell;
       const cdDiv = sp.boss ? DIFF.bossAtkSpd * (isHell ? DIFF.hellBossSpd : 1) : hell;
       const hp = Math.round(def.hp * fScale * eliteMul * hpMul);
       this.enemies.push({
@@ -989,7 +1004,7 @@ export class Game {
   onEnemyKilled(e) {
     const p = this.player;
     p.kills++;
-    this.gainExp(e.exp);
+    this.gainExp(Math.max(1, Math.round(e.exp * DIFF.expMul)));
     if (this.hasUq("horn")) { // The Horn Of Minotaur
       const st = this.getDerivedStats();
       p.hp = Math.min(st.maxHp, p.hp + st.maxHp * 0.03);
@@ -1013,12 +1028,15 @@ export class Game {
       this.dropGold(e.x + 10, e.y + 4, 45 + this.floor.floorNum * 25);
       this.dropPotion(e.x, e.y + 8, "hp");
       this.dropPotion(e.x + 8, e.y + 8, "mp");
-      const bossGear = Math.max(1, Math.round(2 * DIFF.gearDropMul));
+      const bossGear = 2; // a boss always drops 2 items
       for (let i = 0; i < bossGear; i++) this.dropGear(e.x - 14 + i * 28, e.y - 2, "boss");
 
       // The next dungeon can now be chosen at the camp portal
       const fn = this.floor.floorNum;
-      if (fn >= 1 && fn <= 4 && fn > this.cleared) this.cleared = fn;
+      if (fn >= 1 && fn <= 4) {
+        if (this.difficulty === "hell") this.hellCleared = Math.max(this.hellCleared, fn);
+        else this.cleared = Math.max(this.cleared, fn);
+      }
 
       // Unlock the floor's portal(s)
       if (this.floor.portal && !this.floor.portal.active) {
@@ -1029,7 +1047,8 @@ export class Game {
         else if (kind === "camp") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng về lửa trại đã mở!`);
         else this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng sang hầm kế tiếp đã mở!`);
       }
-      if (e.kind === "boss_beast" && !this.meta.hellUnlocked) {
+      if (e.kind === "boss_beast" && !this.hellUnlocked) {
+        this.hellUnlocked = true;
         this.meta.hellUnlocked = true;
         this.saveMeta();
         this.ui.toast?.("Đã mở độ khó ĐỊA NGỤC! Chọn ở cổng lửa trại.", "#ff5252");
@@ -1040,7 +1059,7 @@ export class Game {
       if (Math.random() < (e.elite ? 1.0 : 0.72)) {
         this.dropGold(e.x, e.y, (e.elite ? 24 : 6) + ((Math.random() * 8 * Math.max(1, this.floor.floorNum)) | 0));
       }
-      if (Math.random() < (e.elite ? 0.8 : 0.22)) {
+      if (Math.random() < (e.elite ? 0.8 : 0.22) * DIFF.potionDropMul) {
         this.dropPotion(e.x + 6, e.y + 3, Math.random() < 0.62 ? "hp" : "mp");
       }
       if (Math.random() < (e.elite ? 1 : 0.24) * DIFF.gearDropMul) {
@@ -1173,7 +1192,7 @@ export class Game {
         sfx.loot(true);
         this.fx.spawn(FX_LIB.chestOpen, { x: ch.x, y: ch.y }, 1.6);
         this.dropGold(ch.x - 8, ch.y + 8, 25 + this.floor.floorNum * 15);
-        this.dropPotion(ch.x + 8, ch.y + 8, Math.random() < 0.5 ? "hp" : "mp");
+        if (Math.random() < DIFF.potionDropMul) this.dropPotion(ch.x + 8, ch.y + 8, Math.random() < 0.5 ? "hp" : "mp");
         if (Math.random() < DIFF.gearDropMul) this.dropGear(ch.x, ch.y + 10, "chest");
         return;
       }
@@ -1219,7 +1238,7 @@ export class Game {
     }
     if (this.floor.floorNum === 0) {
       // Camp portal: choose a dungeon (each opens once the boss before it falls) and, once unlocked, Địa Ngục
-      if ((this.cleared > 0 || this.meta.hellUnlocked) && this.ui.chooseDungeon) this.ui.chooseDungeon();
+      if ((this.cleared > 0 || this.hellUnlocked) && this.ui.chooseDungeon) this.ui.chooseDungeon();
       else this.enterDungeon("normal", 1);
       return;
     }
@@ -1229,9 +1248,10 @@ export class Game {
   }
 
   enterDungeon(difficulty, floorNum = 1) {
-    this.difficulty = difficulty === "hell" && this.meta.hellUnlocked ? "hell" : "normal";
+    this.difficulty = difficulty === "hell" && this.hellUnlocked ? "hell" : "normal";
     sfx.holy();
-    this.loadFloor(Math.max(1, Math.min(floorNum, this.cleared + 1, 4)));
+    const done = this.difficulty === "hell" ? this.hellCleared : this.cleared;
+    this.loadFloor(Math.max(1, Math.min(floorNum, done + 1, 4)));
     this.ui.toast?.(`Tiến vào ${this.floor.name}`);
   }
 
@@ -1242,7 +1262,7 @@ export class Game {
     this.fx.addAmbient(FX_LIB.portal, pal ? { x: pt.x, y: pt.y + 8, palette: pal } : { x: pt.x, y: pt.y + 8 });
   }
 
-  // Gold portal after Meshifto: victory screen, then back to camp keeping level and gear
+  // Gold portal after Mephisto: victory screen, then back to camp keeping level and gear
   endGame() {
     const p = this.player;
     this.state = "victory";
@@ -1405,6 +1425,12 @@ export class Game {
       const dx = p.x - e.x, dy = p.y - e.y;
       e.flip = dx < 0;
 
+      if (e.beamT > 0) { // Ma Khẩu gathering its beams: it stands still and does nothing else
+        e.beamT -= dt;
+        if (e.beamT <= 0) this.fireBeastBeams(e);
+        continue;
+      }
+
       if (e.pounceT > 0) {
         e.pounceT -= dt;
         if (this.canEnemyStand(e, e.x + e.pvx * dt, e.y)) e.x += e.pvx * dt;
@@ -1421,7 +1447,7 @@ export class Game {
       if (e.boss) {
         e.bossSkillCd -= dt;
         if (e.bossSkillCd <= 0) {
-          e.bossSkillCd = e.hp < e.maxHp * 0.5 ? 2.8 : 4.0;
+          e.bossSkillCd = (e.hp < e.maxHp * 0.5 ? 2.8 : 4.0) * (e.ranged ? DIFF.rangedBossSkillCd : 1);
           this.triggerBossSkill(e);
         }
       }
@@ -1435,10 +1461,10 @@ export class Game {
         e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
         e.swingT = e.swingDur = 0.4;
         if (e.ranged) {
-          const ang = Math.atan2(dy, dx);
+          const ang = Math.atan2(dy, dx), shot = 115 * (e.boss ? DIFF.rangedBossShot : 1);
           this.projectiles.push({
             from: "enemy", x: e.x, y: e.y - 8,
-            vx: Math.cos(ang) * 115, vy: Math.sin(ang) * 115,
+            vx: Math.cos(ang) * shot, vy: Math.sin(ang) * shot,
             r: 4, life: 1.5, dmg: e.atk, color: e.projCol, core: "#ffffff",
           });
         } else {
@@ -1456,6 +1482,23 @@ export class Game {
     return !r || (x > (r.x + 1) * TILE && x < (r.x + r.w - 1) * TILE && y > (r.y + 1.5) * TILE && y < (r.y + r.h - 0.5) * TILE);
   }
 
+  // Ma Khẩu's three beams go off: a hero inside any lane takes the hit once
+  fireBeastBeams(e) {
+    const b = e.beam, p = this.player;
+    if (!b) return;
+    e.beam = null;
+    sfx.fireball();
+    this.addShake(0.35, 5);
+    let hit = false;
+    b.angs.forEach((a, i) => {
+      this.fx.addBeam(b.ox, b.oy, a, b.lens[i], b.w, 0.35);
+      const c = Math.cos(a), sn = Math.sin(a), rx = p.x - b.ox, ry = p.y - 8 - b.oy;
+      const along = rx * c + ry * sn, across = Math.abs(-rx * sn + ry * c);
+      if (along > -6 && along < b.lens[i] + 6 && across < b.w / 2 + 5) hit = true;
+    });
+    if (hit && this.state === "playing") this.damagePlayer(b.dmg);
+  }
+
   // The player left the boss room: the boss goes home, heals fully and waits to be talked to again
   resetBoss(e) {
     if (e.enraged && e.preEnrage) Object.assign(e, e.preEnrage);
@@ -1467,6 +1510,8 @@ export class Game {
     e.alerted = false;
     e.outT = 0;
     e.pounceT = 0;
+    e.beamT = 0;
+    e.beam = null;
     e.burnT = e.poisonT = e.freezeT = e.stunT = 0;
     e.bossSkillCd = 3.0;
     this.bossAnnounced = false;
@@ -1567,7 +1612,7 @@ export class Game {
         for (let i = -2; i <= 2; i++) {
           const ang = base + i * 0.16;
           this.projectiles.push({
-            from: "enemy", x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210, vy: Math.sin(ang) * 210,
+            from: "enemy", x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210 * DIFF.rangedBossShot, vy: Math.sin(ang) * 210 * DIFF.rangedBossShot,
             r: 4, life: 1.6, dmg: Math.round(e.atk * 0.8 * DIFF.bossSkillMul), color: "#9fdcff", core: "#ffffff",
           });
         }
@@ -1593,7 +1638,24 @@ export class Game {
       }
     } else if (e.kind === "boss_beast") {
       e.skillStep = (e.skillStep || 0) + 1;
-      if (e.skillStep % 2 === 1) {
+      if (e.skillStep % 3 === 2) {
+        // Hellfire beams: it stands and gathers fire in the three heads (red lanes warn), then three straight beams in a fan
+        sfx.bossRoar();
+        const hell = this.difficulty === "hell", ox = e.x, oy = e.y - 14, base = Math.atan2(ty - 8 - oy, tx - ox);
+        e.beamT = hell ? 1.0 : 1.2;
+        const r = e.room, angs = [base - 0.38, base, base + 0.38];
+        const lens = angs.map((a) => { // each lane stops at the walls of its room
+          let d = 240;
+          if (r) {
+            const c = Math.cos(a), sn = Math.sin(a);
+            if (c > 0) d = Math.min(d, ((r.x + r.w - 1) * TILE - ox) / c); else if (c < 0) d = Math.min(d, ((r.x + 1) * TILE - ox) / c);
+            if (sn > 0) d = Math.min(d, ((r.y + r.h) * TILE - oy) / sn); else if (sn < 0) d = Math.min(d, ((r.y + 1) * TILE - oy) / sn);
+          }
+          return Math.max(40, d);
+        });
+        e.beam = { ox, oy, angs, lens, w: 16, dmg: DIFF.beastBeam[hell ? 1 : 0] };
+        angs.forEach((a, i) => this.fx.addBeamTelegraph(ox, oy, a, lens[i], e.beam.w, e.beamT, "#ff3858"));
+      } else if (e.skillStep % 3 === 1) {
         // Black-fire breath from the three heads
         sfx.fireball();
         const base = Math.atan2(ty - (e.y - 18), tx - e.x);
@@ -2018,7 +2080,7 @@ export class Game {
       if (pt.kind === "end") prompt = "[F] Cổng Kết Thúc — hoàn thành game";
       else if (pt.kind === "lair") prompt = "[F] Vào Hang Ma Khẩu";
       else if (pt.kind === "camp") prompt = "[F] Về Doanh Trại Lửa Trại";
-      else if (this.floor.floorNum === 0) prompt = this.cleared > 0 || this.meta.hellUnlocked ? "[F] Vào Hầm Ngục (chọn hầm)" : "[F] Vào Hầm Ngục";
+      else if (this.floor.floorNum === 0) prompt = this.cleared > 0 || this.hellUnlocked ? "[F] Vào Hầm Ngục (chọn hầm)" : "[F] Vào Hầm Ngục";
       else prompt = `[F] Bước vào Cổng → ${FLOOR_THEMES[pt.targetFloor]?.name || "hầm kế tiếp"}`;
     }
     if (!prompt && this.floor.backPortal && Math.hypot(this.floor.backPortal.x - p.x, this.floor.backPortal.y - p.y) < 34) {

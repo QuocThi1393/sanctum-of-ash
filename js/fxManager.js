@@ -214,6 +214,8 @@ class LoopCache {
   }
 }
 
+const BEAM_CORE = hex("#ffffff"), BEAM_MID = hex("#ffd060"), BEAM_OUT = hex("#ff5a1e"); // boss beams
+
 export class FxManager {
   constructor(w, h) {
     this.w = w;
@@ -282,6 +284,16 @@ export class FxManager {
     this.telegraphs.push({ x, y, radius, t: 0, duration, color: hex(color) });
   }
 
+  // A straight warning lane for a boss beam: its edges in the warning colour, filling out from the caster as it charges
+  addBeamTelegraph(x, y, ang, len, width, duration, color = "#ff3848") {
+    this.telegraphs.push({ x, y, ang, len, width, t: 0, duration, color: hex(color), beam: true });
+  }
+
+  // The beam itself, for a moment: a white-hot core in a sheath of fire
+  addBeam(x, y, ang, len, width, duration) {
+    this.telegraphs.push({ x, y, ang, len, width, t: 0, duration, beam: true, blast: true });
+  }
+
   update(dt, camX, camY) {
     // Only update ambient effects near the viewport for speed
     const pad = 140;
@@ -341,6 +353,27 @@ export class FxManager {
     const p = painterFor(this.frame);
     for (const tg of this.telegraphs) {
       const u = Math.min(1, tg.t / tg.duration);
+      if (tg.beam) {
+        const c = Math.cos(tg.ang), s = Math.sin(tg.ang), hw = tg.width / 2;
+        p.place(tg.x, tg.y);
+        if (tg.blast) {
+          const a = 1 - u * 0.8;
+          for (let d = 0; d <= tg.len; d += 1) {
+            for (let k = -hw; k <= hw; k += 1) {
+              const e = Math.abs(k) / hw, col = e < 0.3 ? BEAM_CORE : e < 0.65 ? BEAM_MID : BEAM_OUT;
+              p.dot(c * d - s * k, s * d + c * k, col, a);
+            }
+          }
+        } else {
+          for (let d = 0; d <= tg.len; d += 3) {
+            p.dot(c * d - s * hw, s * d + c * hw, tg.color, 0.85);
+            p.dot(c * d + s * hw, s * d - c * hw, tg.color, 0.85);
+          }
+          for (let k = -hw; k <= hw; k += 2) p.dot(c * tg.len - s * k, s * tg.len + c * k, tg.color, 0.85);
+          for (let d = 0; d <= tg.len * u; d += 3) for (let k = 2 - hw; k <= hw - 2; k += 3) p.dot(c * d - s * k, s * d + c * k, tg.color, 0.35);
+        }
+        continue;
+      }
       const r = tg.radius;
       const fillR = r * u;
       p.place(tg.x, tg.y);

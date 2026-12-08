@@ -113,7 +113,7 @@ const game = new Game(canvas, minimap, {
     const hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
     const timeTxt = (hh ? `${hh}:${String(mm).padStart(2, "0")}` : `${mm}`) + `:${String(ss).padStart(2, "0")}`;
     document.getElementById("victory-sub").textContent =
-      `Chúa Quỷ Meshifto đã bị tiêu diệt${difficulty === "hell" ? " ở độ khó Địa Ngục" : ""}.`;
+      `Chúa Quỷ Mephisto đã bị tiêu diệt${difficulty === "hell" ? " ở độ khó Địa Ngục" : ""}.`;
     document.getElementById("victory-stats").innerHTML =
       `<div>Thời gian<b>${timeTxt}</b></div><div>Cấp độ<b>${level}</b></div><div>Quái đã diệt<b>${kills}</b></div>`;
     skillModal.style.display = "none";
@@ -828,21 +828,22 @@ document.getElementById("btn-mp-auto").addEventListener("click", () => game.cycl
 document.getElementById("btn-skill").addEventListener("click", toggleSkillModal);
 document.getElementById("btn-close-skill").addEventListener("click", () => (skillModal.style.display = "none"));
 document.getElementById("btn-close-diff").addEventListener("click", () => (diffModal.style.display = "none"));
-// Camp portal: pick the difficulty (once Địa Ngục is unlocked), then one of the dungeons opened so far
-const DUNGEONS = [[1, "Vaelgor"], [2, "Malakor"], [3, "Ignis"], [4, "Meshifto"]];
+// Camp portal: pick the difficulty (once Địa Ngục is unlocked), then one of the dungeons opened so far at that difficulty
+const DUNGEONS = [[1, "Vaelgor"], [2, "Malakor"], [3, "Ignis"], [4, "Mephisto"]];
 let dgDifficulty = "normal";
 function renderDungeonChooser() {
-  const hell = game.meta.hellUnlocked;
+  const hell = game.hellUnlocked;
   if (!hell) dgDifficulty = "normal";
   document.getElementById("dg-diff-row").style.display = hell ? "" : "none";
   document.getElementById("dg-diff-hint").style.display = hell ? "" : "none";
   for (const b of document.querySelectorAll("#dg-diff-row button")) b.classList.toggle("on", b.dataset.v === dgDifficulty);
   const list = document.getElementById("dg-list");
   list.innerHTML = "";
+  const done = dgDifficulty === "hell" ? game.hellCleared : game.cleared; // Địa Ngục opens dungeon by dungeon again
   for (const [n, boss] of DUNGEONS) {
-    const open = n <= game.cleared + 1, beaten = n <= game.cleared;
+    const open = n <= done + 1, beaten = n <= done;
     const b = document.createElement("button");
-    b.className = "diff-card dg-card" + (open && !beaten ? " dg-next" : "") + (n === Math.min(game.cleared + 1, 4) ? " dg-first" : ""); // the pad starts on the furthest open one
+    b.className = "diff-card dg-card" + (open && !beaten ? " dg-next" : "") + (n === Math.min(done + 1, 4) ? " dg-first" : ""); // the pad starts on the furthest open one
     b.dataset.floor = n;
     b.disabled = !open;
     b.innerHTML = open
