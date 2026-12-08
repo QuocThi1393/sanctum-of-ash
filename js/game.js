@@ -2249,7 +2249,7 @@ export class Game {
         const rig = HERO_RIG[p.classId];
         const swingT = p.swingT > 0 ? 1 - p.swingT / 0.28 : 1;
         const weaponKey = p.equipped.weapon?.wtype || rig.weapon;
-        if (!((p.classId === "paladin" || p.classId === "mage") && this.paladinDetail.draw(frame, p, animIdx, weaponKey, swingAngle(swingT)))) {
+        if (!((p.classId === "paladin" || p.classId === "mage" || p.classId === "alchemist") && this.paladinDetail.draw(frame, p, animIdx, weaponKey, swingAngle(swingT)))) {
           drawCompiledSprite(frame, spr, p.x, p.y, {
             flip: p.flip,
             flash: p.flashT > 0,

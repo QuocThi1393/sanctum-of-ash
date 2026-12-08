@@ -12,8 +12,10 @@ function pixels(img,x,y,w,h) {
   return {w,h,ox:33,oy:75,color,light:new Uint32Array(w*h)};
 }
 function load(path,fn){const im=new Image();im.onload=()=>{try{fn(im)}catch(e){console.warn('Paladin detail unavailable',e)}};im.src=path;}
-const body=[], mageBody=[];let sword=null, mageStaff=null;
+const body=[], mageBody=[], alchBody=[];let sword=null, mageStaff=null, alchFlask=null;
 if(typeof Image!=='undefined'&&typeof document!=='undefined'){
+  load('assets/sprites/alchemist_hd.png',im=>{if(im.width!==132||im.height!==72)return;for(let i=0;i<2;i++){const b=pixels(im,i*66,0,66,72);b.oy=66;alchBody.push(b);}});
+  load('assets/sprites/alchemist_flask_hd.png',im=>{if(im.width===21&&im.height===24)alchFlask=pixels(im,0,0,21,24);});
   load('assets/sprites/mage_hd.png',im=>{if(im.width!==132||im.height!==78)return;for(let i=0;i<2;i++){const b=pixels(im,i*66,0,66,78);b.oy=72;mageBody.push(b);}});
   load('assets/sprites/mage_staff_hd.png',im=>{if(im.width===21&&im.height===60)mageStaff=pixels(im,0,0,21,60);});
   load('assets/sprites/paladin_hd.png',im=>{if(im.width!==132||im.height!==81)return;body.push(pixels(im,0,0,66,81),pixels(im,66,0,66,81));});
@@ -21,19 +23,19 @@ if(typeof Image!=='undefined'&&typeof document!=='undefined'){
 }
 const weapons=new Map();
 function upscale(w){const a={w:w.w*S,h:w.h*S,color:new Uint32Array(w.w*w.h*S*S),light:new Uint32Array(w.w*w.h*S*S)};for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++){const i=(y/S|0)*w.w+(x/S|0),j=y*a.w+x;a.color[j]=w.color[i];a.light[j]=w.light[i];}return a;}
-function weapon(key,isMage=false){if(isMage&&key==='staff'&&mageStaff)return {sprite:mageStaff,pivot:[10,36]};if(!isMage&&(key==='sword'||key==='paladin_sword')){key='paladin_sword';if(sword)return {sprite:sword,pivot:[10,37]};}const w=WEAPON_SPRITES[key],p=WEAPON_PIVOT[key];if(!w||!p)return null;if(!weapons.has(key))weapons.set(key,upscale(w));return {sprite:weapons.get(key),pivot:p.map(x=>x*S)};}
+function weapon(key,isMage=false,isAlch=false){if(isAlch&&key==='flask'&&alchFlask)return {sprite:alchFlask,pivot:[10,22]};if(isMage&&key==='staff'&&mageStaff)return {sprite:mageStaff,pivot:[10,36]};if(!isMage&&!isAlch&&(key==='sword'||key==='paladin_sword')){key='paladin_sword';if(sword)return {sprite:sword,pivot:[10,37]};}const w=WEAPON_SPRITES[key],p=WEAPON_PIVOT[key];if(!w||!p)return null;if(!weapons.has(key))weapons.set(key,upscale(w));return {sprite:weapons.get(key),pivot:p.map(x=>x*S)};}
 function mixed(c,b,l){const a=(c>>>24)/255,ia=1-a;const r=Math.min(255,Math.round((c&255)*a+(b&255)*ia)+(l&255));const g=Math.min(255,Math.round((c>>>8&255)*a+(b>>>8&255)*ia)+(l>>>8&255));const bl=Math.min(255,Math.round((c>>>16&255)*a+(b>>>16&255)*ia)+(l>>>16&255));return (0xff000000|bl<<16|g<<8|r)>>>0;}
 export class PaladinDetail {
   constructor(canvas){this.base=canvas;this.patch=null;this.active=false;this.cells=[];this.out=null;this.overlay=null;this.box=null;this.updateBox=()=>{this.box=null;};if(typeof window!=='undefined')window.addEventListener('resize',this.updateBox);}
   reset(){this.active=false;this.cells.length=0;}
   // Place the detail at exactly the original logical footprint/anchor.
   draw(frame,p,animIdx,weaponKey,angle){
-    const isMage=p.classId==='mage', frames=isMage?mageBody:body;
+    const isMage=p.classId==='mage', isAlch=p.classId==='alchemist', frames=isAlch?alchBody:isMage?mageBody:body;
     if(frames.length!==2||!this.base.parentElement)return false;
-    const w=weapon(weaponKey,isMage);if(!w)return false;
+    const w=weapon(weaponKey,isMage,isAlch);if(!w)return false;
     const px=Math.round(p.x),py=Math.round(p.y);const b=frames[animIdx];
     // Main gauntlet in the selected portrait is on the screen-left; mirror both layers.
-    const handX=isMage?56:24, hx=p.flip?65-handX:handX,hy=(isMage?32:53)+animIdx*(isMage?1:2);
+    const handX=isAlch?52:isMage?56:24, hx=p.flip?65-handX:handX,hy=(isAlch?29:isMage?32:53)+animIdx*((isMage||isAlch)?1:2);
     const wx=px*S-b.ox+hx,wy=py*S-b.oy+hy;
     const r=Math.ceil(Math.hypot(Math.max(w.pivot[0],w.sprite.w-w.pivot[0]),Math.max(w.pivot[1],w.sprite.h-w.pivot[1]))/S)+1;
     const x=Math.max(0,Math.min(px-11,Math.floor(wx/S)-r)-frame.ox),y=Math.max(0,Math.min(py-25,Math.floor(wy/S)-r)-frame.oy);
@@ -43,7 +45,7 @@ export class PaladinDetail {
     else clearFrame(this.patch);
     const f=this.patch;f.ox=(frame.ox+x)*S;f.oy=(frame.oy+y)*S;
     drawCompiledSprite(f,b,px*S,py*S,{flip:p.flip,flash:p.flashT>0});
-    const swordKey=!isMage&&(weaponKey==='sword'||weaponKey==='paladin_sword');
+    const swordKey=!isMage&&!isAlch&&(weaponKey==='sword'||weaponKey==='paladin_sword');
     drawRotatedSprite(f,w.sprite,wx,wy,w.pivot[0],w.pivot[1],angle+(swordKey?1.65:0),{flip:p.flip});
     this.x=x;this.y=y;this.lw=lw;this.lh=lh;
     for(let j=0;j<lh;j++)for(let i=0;i<lw;i++){
