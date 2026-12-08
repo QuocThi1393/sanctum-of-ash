@@ -114,6 +114,7 @@ export function swingAngle(t) {
 
 // Draw a held weapon at the hand point of a body sprite that was drawn with drawCompiledSprite at (wx, wy).
 export function drawHeldWeapon(frame, bodySpr, hand, wx, wy, weaponKey, ang, opts = {}) {
+  if (weaponKey === "sword" && HERO_SPRITES.paladin.includes(bodySpr)) weaponKey = "paladin_sword";
   const w = WEAPON_SPRITES[weaponKey];
   const piv = WEAPON_PIVOT[weaponKey];
   if (!w || !piv) return;
@@ -212,64 +213,64 @@ const MAGE_F1 = [
   "......kkkk...kkkk.....",
 ];
 
-const PALADIN_PAL = {"k": "#1b1526","g": "#e8414f","c": "#8f1f3a","o": "#e3eaf7","p": "#ffffff","j": "#a3b3cf","e": "#5f6c8c","i": "#ffd84a","f": "#c48a1c","n": "#ffd8b0","a": "#241a33","m": "#ff9db0","h": "#e7a47e","l": "#59d0ff","d": "#7a4a30","b": "#432818"};
+const PALADIN_PAL = {"a": "#461320", "b": "#302333", "c": "#15101b", "d": "#704019", "e": "#82182d", "f": "#77748e", "g": "#97573b", "h": "#514d65", "i": "#ca8962", "j": "#4a374b", "k": "#bc2038", "l": "#a4a6bc", "m": "#a56c2b", "n": "#f6bd91", "o": "#ced0dd", "p": "#e2a743", "q": "#f3f0ed", "r": "#ffe0b6", "s": "#ed394a"};
 const PALADIN_F0 = [
   "......................",
-  "..........kkk.........",
-  ".........kgggk........",
-  "........kgggck........",
-  "......kkkkgckkkk......",
-  ".....kooookkooookk....",
-  "....kooppooooooojjk...",
-  "...koopooooooooojjjk..",
-  "...koooooooooooojjek..",
-  "..kiiiiiiiiiiiiiiifk..",
-  "..koookkkkkkkkkkkjek..",
-  "..kooknnnnnnnnnnkjek..",
-  "..kooknnapnnnapnkeek..",
-  "..kooknnaannnaankjek..",
-  "..kjoknmnnnnnnmhkjek..",
-  "..kjookkkkkkkkkkjeek..",
-  "...kejooooooooojeek...",
-  "...kkkkkkkkkkkkkkkk...",
-  "..kcgkoooiiiioojkk....",
-  ".kcgckooooilioojek....",
-  ".kcgckoooiiiiiojekkk..",
-  ".kcgckeooooioojeknnk..",
-  ".kccckkeejjjjjeekhhk..",
-  "..kccckkkkkkkkkkkkk...",
-  "....kddk....kddk......",
-  "....kbbk....kbbk......",
-  "....kkkk....kkkk......",
+  ".......aeea...........",
+  "......ekskka..........",
+  ".....akkaaec..........",
+  ".....ekeachol.........",
+  ".....eeabfooof........",
+  ".....eeaflqqllh.......",
+  "...caeabffllnrib......",
+  "....ac.jgflnoofb......",
+  ".......bgghajfh.......",
+  "........hhficih.......",
+  "........bbfinnj.......",
+  "......cfoiaedadb......",
+  "......bflfpdkemj......",
+  "......dmigdioljdgnm...",
+  "......cbhcjmnibpgged..",
+  "......bfjcbgllbmkigd..",
+  ".....adigcgdgmcmmpid..",
+  "....aeblfchgggcmemed..",
+  "...akebflhlinijddgea..",
+  "..ckkaabjfndnidamed...",
+  "..akkaaaadjcnnbcdmd...",
+  "..dkeaaahobcnrhh.a....",
+  "...mdaabffbcgghb......",
+  "...da..bih..cjic......",
+  ".......jfj..cdhfj.....",
+  "......cbhb..ccbjb.....",
 ];
 const PALADIN_F1 = [
   "......................",
   "......................",
-  "..........kkk.........",
-  ".........kgggk........",
-  "........kgggck........",
-  "......kkkkgckkkk......",
-  ".....kooookkooookk....",
-  "....kooppooooooojjk...",
-  "...koopooooooooojjjk..",
-  "...koooooooooooojjek..",
-  "..kiiiiiiiiiiiiiiifk..",
-  "..koookkkkkkkkkkkjek..",
-  "..kooknnnnnnnnnnkjek..",
-  "..kooknnapnnnapnkeek..",
-  "..kooknnaannnaankjek..",
-  "..kjoknmnnnnnnmhkjek..",
-  "..kjookkkkkkkkkkjeek..",
-  "...kejooooooooojeek...",
-  "...kkkkkkkkkkkkkkkk...",
-  "..kcgkoooiiiioojkk....",
-  ".kcgckooooilioojek....",
-  ".kcgckoooiiiiiojekkk..",
-  ".kcgckeooooioojeknnk..",
-  ".kccckkeejjjjjeekhhk..",
-  "..kccckkkkkkkkkkkkk...",
-  "....kbbk....kbbk......",
-  "....kkkk....kkkk......",
+  ".......aeea...........",
+  "......ekskka..........",
+  ".....akkaaec..........",
+  ".....ekeachol.........",
+  ".....eeabfooof........",
+  ".....eeaflqqllh.......",
+  "...caeabffllnrib......",
+  "....ac.jgflnoofb......",
+  ".......bgghajfh.......",
+  "........hhficih.......",
+  "........bbfinnj.......",
+  "......cfoiaedadb......",
+  "......bflfpdkemj......",
+  "......dmigdioljdgnm...",
+  "......cbhcjmnibpgged..",
+  "......bfjcbgllbmkigd..",
+  ".....adigcgdgmcmmpid..",
+  "....aeblfchgggcmemed..",
+  "...akebflhlinijddgea..",
+  "..ckkaabjfndnidamed...",
+  "..akkaaaadjcnnbcdmd...",
+  "..dkeaaahobcnrhh.a....",
+  "...da..bih..cjic......",
+  ".......jfj..cdhfj.....",
+  "......cbhb..ccbjb.....",
 ];
 
 const ALCH_PAL = {"k": "#1b1526","e": "#4f7363","c": "#2f4a3f","a": "#1c2a24","i": "#ffd84a","m": "#e6dfcf","g": "#45ff6b","l": "#d4ffb8","h": "#a89f8c","d": "#7a4e30","f": "#ff425e","j": "#59d0ff","b": "#3d2618"};
@@ -1412,7 +1413,7 @@ const W_FLAIL_F0 = [
 
 export const HERO_SPRITES = {
   mage: compileAnim([MAGE_F0, MAGE_F1], MAGE_PAL, ""),
-  paladin: compileAnim([PALADIN_F0, PALADIN_F1], PALADIN_PAL, "l"),
+  paladin: compileAnim([PALADIN_F0, PALADIN_F1], PALADIN_PAL, ""),
   alchemist: compileAnim([ALCH_F0, ALCH_F1], ALCH_PAL, "gl"),
 };
 
@@ -1432,6 +1433,7 @@ export const MONSTER_SPRITES = {
 
 export const WEAPON_SPRITES = {
   sword: compileSprite(W_SWORD_F0, W_SWORD_PAL, ""),
+  paladin_sword: compileSprite(["...k...", "..kwk..", ".kwsdk.", ".kwsdk.", ".kwsdk.", ".kwsdk.", ".kwsdk.", ".kwsdk.", ".kwsdk.", ".kgbgk.", "kggrggk", ".kkhkk.", "..krk..", "..khk..", "..kgk..", "...k..."], {"k": "#18121e", "w": "#f5f1ec", "s": "#b8c2d4", "d": "#696d87", "g": "#ffd77b", "b": "#a87528", "r": "#b12d42", "h": "#56222e"}, ""),
   scepter: compileSprite(W_SCEPTER_F0, W_SCEPTER_PAL, "d"),
   hammer: compileSprite(W_HAMMER_F0, W_HAMMER_PAL, ""),
   flask: compileSprite(W_FLASK_F0, W_FLASK_PAL, "bc"),
@@ -1445,10 +1447,10 @@ export const WEAPON_SPRITES = {
 };
 
 // Grip point of each weapon sprite (rotation centre).
-export const WEAPON_PIVOT = {"sword": [3,12],"scepter": [3,9],"hammer": [4,9],"flask": [3,5],"great": [4,18],"staff": [3,12],"rusty": [2,9],"orb": [3,3],"boss_great": [6,28],"soul_staff": [6,26],"flail": [4,17]};
+export const WEAPON_PIVOT = {"sword": [3,12],"paladin_sword": [3,12],"scepter": [3,9],"hammer": [4,9],"flask": [3,5],"great": [4,18],"staff": [3,12],"rusty": [2,9],"orb": [3,3],"boss_great": [6,28],"soul_staff": [6,26],"flail": [4,17]};
 
 // Hand point on each hero sprite (unflipped, from top-left) and the weapon shown when nothing is equipped.
-export const HERO_RIG = {"mage": {"hand": [18,20],"weapon": "staff"},"paladin": {"hand": [18,21],"weapon": "sword"},"alchemist": {"hand": [18,17],"weapon": "flask"}};
+export const HERO_RIG = {"mage": {"hand": [18,20],"weapon": "staff"},"paladin": {"hand": [8,19],"weapon": "paladin_sword"},"alchemist": {"hand": [18,17],"weapon": "flask"}};
 
 // Monster extras: held weapon, hand point, idle angle, attack motion, hover height.
 export const MONSTER_RIG = {"skeleton": {"weapon": "rusty","hand": [16,14],"ang": 0.5,"swing": "melee"},"cultist": {"weapon": "orb","hand": [19,12],"ang": 0,"swing": "float"},"ghoul": {},"frost_imp": {"fly": 6},"boss_vaelgor": {"weapon": "boss_great","hand": [32,32],"ang": 0.15,"swing": "melee"},"boss_malakor": {"weapon": "soul_staff","hand": [32,31],"ang": -0.1,"swing": "cast","fly": 5},"boss_ignis": {},"hellknight": {"weapon": "flail","hand": [20,21],"ang": 0.3,"swing": "melee"},"fiend": {"fly": 6},"boss_meshifto": {},"boss_beast": {}};
