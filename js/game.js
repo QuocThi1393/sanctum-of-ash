@@ -9,6 +9,7 @@ import { music } from "./music.js";
 import { painterFor } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
 import { PaladinDetail, NpcDetail, VaelgorDetail } from "./paladinDetail.js";
+import { loadVaelgorTV, drawVaelgorTV, duration as vaelDuration, vaelgorTVReady } from "./vaelgorTV.js";
 
 // The camp painted with pixelcore (assets/camp/camp.png, the size of the camp map): once loaded it replaces the
 // camp's plain tiles. The fire, braziers, torches, portal, NPCs and their props are still drawn on top of it.
@@ -478,6 +479,8 @@ export class Game {
       });
     }
 
+    // Decode and compile the approved native-resolution atlas before the boss encounter.
+    if (!this.devTest && this.enemies.some(e => e.kind === "boss_vaelgor")) loadVaelgorTV();
     this.centerCamera();
     music.play(floorNum === 0 ? "camp" : "dungeon");
     this.ui.onFloorChange?.(this.floor);
@@ -488,7 +491,7 @@ export class Game {
   startDeveloperTest(floorNum, classId, low, hd) {
     if (!this.devTest) this.meta = {hellUnlocked:false, collection:{}};
     this.devTest = {floorNum, classId, hd:!!hd && floorNum===1, hdMs:0, samples:[], lastFrame:0};
-    if(this.devTest.hd && !this.vaelgorDetail) this.vaelgorDetail=new VaelgorDetail(this.canvas);
+    if(this.devTest.hd) loadVaelgorTV();
     this.setGfx(low);
     this.startClass(classId, {continueSave:false});
     const p=this.player;
@@ -510,7 +513,7 @@ export class Game {
   setDeveloperHD(hd) {
     if(!this.devTest)return;
     this.devTest.hd=!!hd && this.devTest.floorNum===1;
-    if(this.devTest.hd&&!this.vaelgorDetail)this.vaelgorDetail=new VaelgorDetail(this.canvas);
+    if(this.devTest.hd)loadVaelgorTV();
     this.resetDeveloperMetrics();
   }
   resetDeveloperMetrics(){if(this.devTest){this.devTest.samples.length=0;this.devTest.lastFrame=0;}}
@@ -522,6 +525,12 @@ export class Game {
   developerSkill(step){
     if(!this.devTest||this.state!=="playing")return false;
     const e=this.enemies.find(e=>e.boss&&e.hp>0);if(!e||e.beamT>0||e.pounceT>0)return false;
+    if(e.kind==="boss_vaelgor" && ["heavy","thrust","combo"].includes(step)){
+      this.setDeveloperHD(true);
+      if(!vaelgorTVReady())return false;
+      const dx=this.player.x-e.x,dy=this.player.y-e.y,dist=Math.hypot(dx,dy)||1;
+      e.vaelPreview={name:step,elapsed:0,dx:dx/dist,dy:dy/dist};e.flip=dx<0;e.dormant=false;e.alerted=true;e.bossSkillCd=Math.max(2,e.bossSkillCd||0);return true;
+    }
     if(step==="rage"){if(!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}return true;}
     if(e.kind==="boss_meshifto"&&Number(step)===2&&!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}
     if(e.kind==="boss_meshifto"||e.kind==="boss_beast")e.skillStep=Number(step)||0;
@@ -1487,9 +1496,20 @@ export class Game {
     const p = this.player;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
+      if(e.vaelPreview && this.devTest){
+        const a=e.vaelPreview,prev=a.elapsed;a.elapsed+=dt;
+        // Preview-only dash: move the actual actor with collision checks, no damage.
+        if(a.name==='thrust'){
+          const overlap=Math.max(0,Math.min(a.elapsed,.45)-Math.max(prev,.25));
+          const vx=a.dx*160*overlap,vy=a.dy*160*overlap;
+          if(this.canEnemyStand(e,e.x+vx,e.y))e.x+=vx;
+          if(this.canEnemyStand(e,e.x,e.y+vy))e.y+=vy;
+        }
+        if(a.elapsed<vaelDuration(a.name))continue;e.vaelPreview=null;
+      }
       if (e.flashT > 0) e.flashT -= dt;
       if (e.swingT > 0) e.swingT -= dt;
-      if(this.devTest&&e.kind==='boss_vaelgor'){e.vaelVisual=Math.max(0,(e.vaelVisual||0)-dt);e.vaelMelee=Math.max(0,(e.vaelMelee||0)-dt);e.vaelMoving=false;}
+      if(e.kind==='boss_vaelgor'){e.vaelVisual=Math.max(0,(e.vaelVisual||0)-dt);e.vaelMelee=Math.max(0,(e.vaelMelee||0)-dt);e.vaelMoving=false;}
       if (e.freezeT > 0) e.freezeT -= dt;
       if (e.stunT > 0) e.stunT -= dt;
       if (e.cdTimer > 0) e.cdTimer -= dt;
@@ -1568,11 +1588,11 @@ export class Game {
         const oldX=e.x,oldY=e.y;
         if (this.canEnemyStand(e, e.x + vx, e.y)) e.x += vx;
         if (this.canEnemyStand(e, e.x, e.y + vy)) e.y += vy;
-        if(this.devTest&&e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
+        if(e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
       } else if (e.cdTimer <= 0) {
         e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
         e.swingT = e.swingDur = 0.4;
-        if(this.devTest&&e.kind==='boss_vaelgor')e.vaelMelee=.4;
+        if(e.kind==='boss_vaelgor')e.vaelMelee=.4;
         if (e.ranged) {
           const ang = Math.atan2(dy, dx), shot = 115 * (e.boss ? DIFF.rangedBossShot : 1);
           this.projectiles.push({
@@ -1696,7 +1716,7 @@ export class Game {
     const strikeFloor = this.floor;
     e.swingT = e.swingDur = 0.5;
     if (e.kind === "boss_vaelgor") {
-      if(this.devTest)e.vaelVisual=1.12;
+      e.vaelVisual=1.12;
       sfx.bossRoar();
       this.fx.spawn(FX_LIB.hexSigil, { x: tx, y: ty }, 1.2);
       this.fx.addTelegraph(tx, ty, 44, 0.85, "#ff3858");
@@ -2347,8 +2367,8 @@ export class Game {
         const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
 
         const vaelStart=this.devTest&&e.boss?performance.now():0;
-        const vaelHD=this.devTest?.hd&&e.kind==='boss_vaelgor'&&this.vaelgorDetail?.drawBoss(frame,e,tint);
-        if(vaelHD) this.devTest.hdMs+=performance.now()-vaelStart;
+        const vaelHD=(!this.devTest||this.devTest.hd)&&e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint);
+        if(vaelHD && this.devTest) this.devTest.hdMs+=performance.now()-vaelStart;
         if(!vaelHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
           flash: e.flashT > 0,

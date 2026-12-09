@@ -1,3 +1,4 @@
+import { vaelgorTVReady } from "./vaelgorTV.js";
 import { CLASSES } from "./classes.js";
 import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeCost, HAMMER } from "./game.js";
 import { FLOOR_THEMES } from "./dungeon.js";
@@ -1140,7 +1141,7 @@ document.getElementById("btn-exit-to-menu").addEventListener("click", requestExi
 // Developer Test: sandboxed in-memory character, no production save writes.
 const devModal=document.getElementById("dev-modal"), devMeter=document.getElementById("dev-meter");
 let devClass="paladin",devLow=true;
-const devSkillNames={1:[[0,"Ma trận hắc ám"]],2:[[0,"Gai băng + triệu hồi"]],3:[[0,"Cột lửa"]],4:[[0,"Sét 5 tia"],[1,"Vòng độc"],[2,"Sét + triệu hồi (cuồng nộ)"]],5:[[0,"Phun lửa đen"],[1,"Ba luồng tia"],[2,"Nhảy vồ"]]};
+const devSkillNames={1:[[0,"Ma trận hắc ám"],["heavy","Chém mạnh · thử frame"],["thrust","Đâm lướt · thử frame"],["combo","Chém liên tục · thử frame"]],2:[[0,"Gai băng + triệu hồi"]],3:[[0,"Cột lửa"]],4:[[0,"Sét 5 tia"],[1,"Vòng độc"],[2,"Sét + triệu hồi (cuồng nộ)"]],5:[[0,"Phun lửa đen"],[1,"Ba luồng tia"],[2,"Nhảy vồ"]]};
 function renderDeveloper(){
   const d=game.devTest;
   document.querySelectorAll("#dev-classes button").forEach(b=>b.classList.toggle("on",b.dataset.v===devClass));
@@ -1149,7 +1150,7 @@ function renderDeveloper(){
   document.getElementById("dev-live").style.display=d?"block":"none";
   if(!d)return;
   document.querySelectorAll("#dev-art button").forEach(b=>{b.disabled=b.dataset.v==="hd"&&d.floorNum!==1;b.classList.toggle("on",b.dataset.v===(d.hd?"hd":"classic"));});
-  document.getElementById("dev-art-note").textContent=d.floorNum===1?"HD Vaelgor: 8 tư thế thử, chưa phải bản cuối.":"Boss này mới có Classic; HD sẽ bổ sung sau.";
+  document.getElementById("dev-art-note").textContent=d.floorNum===1?"TV Safe: 26 frame vẽ sẵn. Ba đòn mới chỉ thử animation, chưa đổi sát thương.":"Boss này mới có Classic; HD sẽ bổ sung sau.";
   const skills=document.getElementById("dev-skills");skills.textContent="";
   for(const [step,label] of [...devSkillNames[d.floorNum],["rage","Cuồng nộ <50% HP"]]){const b=document.createElement("button");b.textContent=label;b.dataset.step=step;b.addEventListener("click",()=>{if(game.developerSkill(step)){devModal.style.display="none";}else showToast("Boss chưa sẵn sàng. Thử lại sau.");});skills.appendChild(b);}
 }
@@ -1174,7 +1175,7 @@ setInterval(()=>{
   const d=game.devTest;if(!d)return;
   const a=d.samples, n=a.length, total=a.reduce((s,x)=>s+x.dt,0), mean=(key)=>n?a.reduce((s,x)=>s+x[key],0)/n:0;
   const sort=a.map(x=>x.dt).sort((a,b)=>a-b),p95=sort[Math.max(0,Math.ceil(n*.95)-1)]||0;
-  const label=d.hd?(game.vaelgorDetail?.ready?"HD thử":"HD đang tải"):"Classic";
+  const label=d.hd?(vaelgorTVReady()?"TV Safe thử":"TV Safe đang tải"):"Classic";
   devMeter.textContent=`TEST · ${game.gfxLow?"LOW":"HIGH"} · ${label}\n${n? (n*1000/total).toFixed(1):"—"} FPS · ${n?mean("work").toFixed(1):"—"} ms xử lý\nP95 frame: ${n?p95.toFixed(1):"—"} ms\nHD Boss: ${n?mean("hd").toFixed(2):"—"} ms\nMẫu: ${(total/1000).toFixed(1)}s · ${n} frame\nQuái: ${game.enemies.length} · Đạn: ${game.projectiles.length}\nVFX: ${game.fx.dynamic.length} · Cảnh báo: ${game.fx.telegraphs.length}\nSTART / O: Test`;
 },1000);
 
@@ -1228,20 +1229,7 @@ function ensureFocus(box) {
 function moveFocus(box, dir) {
   const list = ensureFocus(box);
   if (!focusEl) return;
-  // Developer Test is left-aligned; geometry alone skips it from the volume slider on TV.
-  if (box === settingsModal && (dir === "up" || dir === "down")) {
-    const dev = document.getElementById("btn-dev-open");
-    if (list.includes(dev)) {
-      const links = {
-        "vol-master:up": "btn-dev-open",
-        "btn-dev-open:down": "vol-master",
-        "btn-dev-open:up": "btn-close-settings",
-        "btn-close-settings:down": "btn-dev-open",
-      };
-      const next = document.getElementById(links[focusEl.id + ":" + dir] || "");
-      if (next && list.includes(next)) { setFocus(next); sfx.click(); return; }
-    }
-  }
+  if(box===settingsModal&&(dir==="up"||dir==="down")){const dev=document.getElementById("btn-dev-open");if(list.includes(dev)){const links={"vol-master:up":"btn-dev-open","btn-dev-open:down":"vol-master","btn-dev-open:up":"btn-close-settings","btn-close-settings:down":"btn-dev-open"};const next=document.getElementById(links[focusEl.id+":"+dir]||"");if(next&&list.includes(next)){setFocus(next);sfx.click();return;}}}
   if (focusEl.type === "range" && (dir === "left" || dir === "right")) {
     focusEl.value = Number(focusEl.value) + (dir === "right" ? 1 : -1) * (Number(focusEl.step) || 5);
     focusEl.dispatchEvent(new Event("input", { bubbles: true }));
