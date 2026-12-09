@@ -1,3 +1,4 @@
+import { drawGroundLoot } from "./groundLoot.js";
 import {loadBeast,readyBeast,drawBeastLive,drawBeast} from "./beastTV.js";
 import {darkenBeastRoom} from "./beastPalette.js";
 import {startBeast,updateBeast,resetBeast,beastPose,beastDistance} from "./beastCombat.js";
@@ -2276,51 +2277,9 @@ export class Game {
       drawCompiledSprite(frame, ch.opened ? PROP_SPRITES.chest_open : PROP_SPRITES.chest_closed, ch.x, ch.y);
     }
 
-    // Draw Drops + Diablo Rarity Beams!
-    for (const d of this.drops) {
-      const yOff = Math.round(Math.sin(d.bob) * 1.5);
-      paint.rect(d.x - 5, d.y - 1, 10, 2, hex("#08060c"), 0.6);
-      if (d.type === "gold") drawCompiledSprite(frame, DROP_ICONS["081_gold_coin"] || PROP_SPRITES.gold_coin, d.x, d.y + yOff);
-      else if (d.type === "hp_pot") drawCompiledSprite(frame, DROP_ICONS["031_red_health_potion"] || PROP_SPRITES.hp_pot, d.x, d.y + yOff);
-      else if (d.type === "mp_pot") drawCompiledSprite(frame, DROP_ICONS["032_blue_mana_potion"] || PROP_SPRITES.mp_pot, d.x, d.y + yOff);
-      else if (d.type === "quest") {
-        const col = hex("#ffd23f");
-        for (let h = 2; h < 40; h++) paint.dot(d.x, d.y - h, col, (1 - h / 40) * 0.6);
-        if (!this.gfxLow) paint.glow(d.x, d.y - 1, 14, col, 0.35 + 0.15 * Math.sin(d.bob * 1.6));
-        drawCompiledSprite(frame, DROP_ICONS.quest_hammer || PROP_SPRITES.gear_drop, d.x, d.y + yOff);
-      }
-      else if (d.type === "gear") {
-        const rar = RARITIES[d.item.rarity];
-        const fancy = d.item.rarity === "legendary" || d.item.rarity === "rare" || d.item.rarity === "unique";
-        if (fancy) {
-          // Rare & legendary: pulsing aura ring on the ground + sparkles drifting up
-          const auraCol = hex(rar.color);
-          const big = d.item.rarity === "legendary" || d.item.rarity === "unique";
-          if (!this.gfxLow) paint.glow(d.x, d.y - 1, big ? 16 : 12, auraCol, (0.55 + 0.25 * Math.sin(d.bob * 1.6)) * 0.5);
-          const rr = big ? 13 : 10;
-          const spin = d.bob * 0.35;
-          for (let a = 0; a < Math.PI * 2; a += big ? 0.3 : 0.4) {
-            paint.dot(d.x + Math.cos(a + spin) * rr, d.y - 1 + Math.sin(a + spin) * rr * 0.42, auraCol, 0.85);
-          }
-          const n = big ? 6 : 4;
-          for (let k = 0; k < n; k++) {
-            const ph = (d.bob * 0.22 + k / n) % 1;
-            paint.dot(d.x + Math.sin(k * 2.399 + d.x) * 7, d.y - 3 - ph * 24, k % 2 ? hex("#ffffff") : auraCol, 1 - ph);
-          }
-        }
-        if (rar.beam) {
-          const beamCol = hex(rar.color);
-          for (let h = 2; h < 34; h++) {
-            const a = (1 - h / 34) * 0.55;
-            paint.dot(d.x, d.y - h, beamCol, a);
-            if (fancy && !this.gfxLow) {
-              paint.glow(d.x, d.y - h, 3, beamCol, a * 0.45);
-            }
-          }
-        }
-        drawCompiledSprite(frame, DROP_ICONS[d.item.dropIcon || d.item.icon] || PROP_SPRITES.gear_drop, d.x, d.y + yOff);
-      }
-    }
+    // .16a: native compact ground icons, no changes to drop/pickup gameplay.
+    drawGroundLoot(frame, paint, this.drops, this.gfxLow, DROP_ICONS, PROP_SPRITES,
+      RARITIES, drawCompiledSprite, hex);
 
     // Sort actors by Y for crisp 2.5D overlap
     const actors = [
