@@ -1,3 +1,5 @@
+import {loadMephisto,readyMephisto,mephPose,drawMephistoLive,drawMephisto} from "./mephistoTV.js";
+import {darkenMephistoRoom} from "./mephistoPalette.js";
 import { loadIgnis, drawIgnisLive } from "./ignisTV.js";
 import {darkenIgnisRoom} from "./ignisPalette.js";
 import {clearIgnis,ignisLocked,stepIgnis,castIgnisHook,castIgnisCone,drawIgnisCombat,ignitePose} from "./ignisCombat.js";
@@ -388,6 +390,7 @@ export class Game {
     clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
     darkenIgnisRoom(this.floor);
+    darkenMephistoRoom(this.floor);this.mephDeath=null;
     CAMP_ART.game = this;
     STAIRS_ART.game = this;
     stampStairs(this.floor);
@@ -489,6 +492,7 @@ export class Game {
     if (!this.devTest && this.enemies.some(e => e.kind === "boss_vaelgor")) loadVaelgorTV();
     if ((!this.devTest || this.devTest.hd) && this.enemies.some(e => e.kind === "boss_malakor")) loadMalakor();
     if ((!this.devTest || this.devTest.hd) && this.enemies.some(e => e.kind === "boss_ignis")) loadIgnis();
+    if ((!this.devTest || this.devTest.hd) && this.enemies.some(e => e.kind === "boss_meshifto")) loadMephisto();
     this.centerCamera();
     music.play(floorNum === 0 ? "camp" : "dungeon");
     this.ui.onFloorChange?.(this.floor);
@@ -498,8 +502,8 @@ export class Game {
 
   startDeveloperTest(floorNum, classId, low, hd) {
     if (!this.devTest) this.meta = {hellUnlocked:false, collection:{}};
-    this.devTest = {floorNum, classId, hd:!!hd && (floorNum>=1&&floorNum<=3), hdMs:0, samples:[], lastFrame:0};
-    if(this.devTest.hd){if(floorNum===1)loadVaelgorTV();else if(floorNum===2)loadMalakor();else if(floorNum===3)loadIgnis();}
+    this.devTest = {floorNum, classId, hd:!!hd && (floorNum>=1&&floorNum<=4), hdMs:0, samples:[], lastFrame:0};
+    if(this.devTest.hd){if(floorNum===1)loadVaelgorTV();else if(floorNum===2)loadMalakor();else if(floorNum===3)loadIgnis();else if(floorNum===4)loadMephisto();}
     this.setGfx(low);
     this.startClass(classId, {continueSave:false});
     const p=this.player;
@@ -520,8 +524,8 @@ export class Game {
   }
   setDeveloperHD(hd) {
     if(!this.devTest)return;
-    this.devTest.hd=!!hd && (this.devTest.floorNum>=1&&this.devTest.floorNum<=3);
-    if(this.devTest.hd){if(this.devTest.floorNum===1)loadVaelgorTV();else if(this.devTest.floorNum===2)loadMalakor();else loadIgnis();}
+    this.devTest.hd=!!hd && (this.devTest.floorNum>=1&&this.devTest.floorNum<=4);
+    if(this.devTest.hd){if(this.devTest.floorNum===1)loadVaelgorTV();else if(this.devTest.floorNum===2)loadMalakor();else if(this.devTest.floorNum===3)loadIgnis();else loadMephisto();}
     this.resetDeveloperMetrics();
   }
   resetDeveloperMetrics(){if(this.devTest){this.devTest.samples.length=0;this.devTest.lastFrame=0;}}
@@ -547,15 +551,18 @@ export class Game {
       this.setDeveloperHD(true);e.dormant=false;e.alerted=true;e.flip=this.player.x<e.x;e.bossSkillCd=5;e.cdTimer=e.cd;
       if(step==="bolt")this.fireEnemyProjectile(e);else this.triggerBossSkill(e,step);return true;
     }
+    if(e.kind==="boss_meshifto" && step==="bolt"){e.dormant=false;e.alerted=true;e.flip=this.player.x<e.x;e.cdTimer=e.cd;this.fireEnemyProjectile(e);return true;}
     if(step==="rage"){if(!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}return true;}
     if(e.kind==="boss_meshifto"&&Number(step)===2&&!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}
     if(e.kind==="boss_meshifto"||e.kind==="boss_beast")e.skillStep=Number(step)||0;
     e.dormant=false;e.alerted=true;e.bossSkillCd=4;this.triggerBossSkill(e);return true;
   }
 
+  mephCameraOffset(){return (!this.devTest||this.devTest.hd)&&this.enemies.some(e=>e.kind==="boss_meshifto"&&Math.hypot(e.x-this.player.x,e.y-this.player.y)<190)?26:0;}
+
   centerCamera() {
     const targetX = this.player.x - VIEW_W / 2;
-    const targetY = this.player.y - VIEW_H / 2;
+    const targetY = this.player.y - VIEW_H / 2 - this.mephCameraOffset();
     this.camX = Math.max(0, Math.min(this.floor.w - VIEW_W, targetX));
     this.camY = Math.max(0, Math.min(this.floor.h - VIEW_H, targetY));
   }
@@ -700,12 +707,13 @@ export class Game {
     this.updatePendingStrikes(dt);
     stepIgnis(this,dt);
     this.updateEnemies(dt);
+    if(this.mephDeath){this.mephDeath.t+=dt;if(this.mephDeath.t>=.95)this.mephDeath=null;}
     this.fx.update(dt, this.camX, this.camY);
     this.vfx.update(dt);
 
     // Smooth camera follow
     const tx = Math.max(0, Math.min(this.floor.w - VIEW_W, p.x - VIEW_W / 2));
-    const ty = Math.max(0, Math.min(this.floor.h - VIEW_H, p.y - VIEW_H / 2));
+    const ty = Math.max(0, Math.min(this.floor.h - VIEW_H, p.y - VIEW_H / 2 - this.mephCameraOffset()));
     this.camX += (tx - this.camX) * Math.min(1, dt * 10);
     this.camY += (ty - this.camY) * Math.min(1, dt * 10);
 
@@ -1079,6 +1087,7 @@ export class Game {
     e.enraged = true;
     if(e.kind==="boss_malakor")e.malRage=.34;
     if(e.kind==="boss_ignis")ignitePose(e,"rage",.42);
+    if(e.kind==="boss_meshifto")mephPose(e,"rage",.42);
     const k = DIFF.bossEnrage;
     e.atk = Math.round(e.atk * k);
     e.spd *= k;
@@ -1115,6 +1124,7 @@ export class Game {
 
   onEnemyKilled(e) {
     if(e.kind==="boss_ignis")clearIgnis(this);
+    if(e.kind==="boss_meshifto"&&(!this.devTest||this.devTest.hd)&&readyMephisto())this.mephDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};
     const p = this.player;
     p.kills++;
     this.gainExp(Math.max(1, Math.round(e.exp * DIFF.expMul)));
@@ -1456,6 +1466,7 @@ export class Game {
         const p = this.player;
         if (Math.hypot(p.x - pr.x, (p.y - 8) - pr.y) <= pr.r + 6) {
           this.damagePlayer(pr.dmg);
+          if(pr.mephArt&&(!this.devTest||this.devTest.hd))this.fx.spawn(FX_LIB.zapHit,{x:pr.x,y:pr.y,light:.6},.4);
           if(pr.ignisBolt)this.fx.spawn(FX_LIB.smallExplosion,{x:pr.x,y:pr.y+6,light:.65},.8);
           remove = true;
         }
@@ -1531,6 +1542,7 @@ export class Game {
         if(a.elapsed<vaelDuration(a.name))continue;e.vaelPreview=null;
       }
       if(e.kind==="boss_ignis"){e.ignClock=(e.ignClock||0)+dt;e.ignMoving=false;if(e.ignAction){e.ignAge+=dt;if(e.ignAge>=e.ignDuration)e.ignAction=null;}}
+      if(e.kind==="boss_meshifto"){e.mephClock=(e.mephClock||0)+dt;e.mephMoving=false;if(e.mephAction){e.mephAge+=dt;if(e.mephAge>=e.mephDuration)e.mephAction=null;}}
       if(e.kind==="boss_malakor"){e.malClock=(e.malClock||0)+dt;e.malSpecial=Math.max(0,(e.malSpecial||0)-dt);e.malBolt=Math.max(0,(e.malBolt||0)-dt);e.malRage=Math.max(0,(e.malRage||0)-dt);e.malMoving=false;}
       if (e.flashT > 0) e.flashT -= dt;
       if (e.swingT > 0) e.swingT -= dt;
@@ -1619,6 +1631,7 @@ export class Game {
         if(e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
         if(e.kind==='boss_malakor')e.malMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
         if(e.kind==='boss_ignis')e.ignMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
+        if(e.kind==='boss_meshifto')e.mephMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
       } else if (e.cdTimer <= 0) {
         e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
         e.swingT = e.swingDur = 0.4;
@@ -1637,7 +1650,8 @@ export class Game {
     const ang=Math.atan2(this.player.y-e.y,this.player.x-e.x), shot=115*(e.boss?DIFF.rangedBossShot:1);
     if(e.kind==='boss_malakor'){e.malBolt=.44;e.swingT=e.swingDur=.4;}
     if(e.kind==='boss_ignis'){ignitePose(e,'bolt',.48);const ox=e.x+(e.flip?-1:1)*27,oy=e.y-24,a=Math.atan2(this.player.y-8-oy,this.player.x-ox);const fx=this.fx.spawn(FX_LIB.fireball,{x:ox,y:oy,angle:a,light:.75},1.5,true);this.projectiles.push({from:'enemy',x:ox,y:oy,vx:Math.cos(a)*shot,vy:Math.sin(a)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff',attachFx:fx,ignisBolt:true});return;}
-    this.projectiles.push({from:'enemy',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
+    if(e.kind==='boss_meshifto')mephPose(e,'bolt',.46);
+    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
   }
 
   // Walkable, and for a boss also inside its own room
@@ -1669,6 +1683,7 @@ export class Game {
     if(e.kind==="boss_ignis"){clearIgnis(this);e.ignAction=null;e.ignStep=0;}
     if (e.enraged && e.preEnrage) Object.assign(e, e.preEnrage);
     e.enraged = false;
+    e.mephAction=null;e.mephClock=0;e.mephMoving=false;
     e.malSpecial=e.malBolt=e.malRage=e.malClock=0;e.malMoving=false;e.malSummoned=false;
     e.x = e.homeX;
     e.y = e.homeY;
@@ -1712,7 +1727,8 @@ export class Game {
       if (!e.dormant) continue;
       const spr = MONSTER_SPRITES[e.sprite];
       const f = Array.isArray(spr) ? spr[0] : spr;
-      if (Math.abs(wx - e.x) < (f ? f.w / 2 : 20) && wy > e.y - (f ? f.h + 6 : 50) && wy < e.y + 4) {
+      const giant=e.kind==="boss_meshifto"&&readyMephisto()&&(!this.devTest||this.devTest.hd);
+      if (Math.abs(wx - e.x) < (giant?60:(f ? f.w / 2 : 20)) && wy > e.y - (giant?128:(f ? f.h + 6 : 50)) && wy < e.y + 4) {
         if (Math.hypot(e.x - p.x, e.y - p.y) < 110) this.talkToBoss(e);
         else this.ui.toast?.(`Lại gần ${e.name} để nói chuyện.`);
         return true;
@@ -1775,6 +1791,7 @@ export class Game {
       }
     } else if (e.kind === "boss_meshifto") {
       e.skillStep = (e.skillStep || 0) + 1;
+      mephPose(e,e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 40 ? "summon" : e.skillStep % 2 === 1 ? "lightning" : "poison",.52);
       if (e.skillStep % 2 === 1) {
         // Lightning from the eyes: a fan of fast bolts
         sfx.lightning();
@@ -1782,7 +1799,7 @@ export class Game {
         for (let i = -2; i <= 2; i++) {
           const ang = base + i * 0.16;
           this.projectiles.push({
-            from: "enemy", x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210 * DIFF.rangedBossShot, vy: Math.sin(ang) * 210 * DIFF.rangedBossShot,
+            from: "enemy", mephArt:true, x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210 * DIFF.rangedBossShot, vy: Math.sin(ang) * 210 * DIFF.rangedBossShot,
             r: 4, life: 1.6, dmg: Math.round(e.atk * 0.8 * DIFF.bossSkillMul), color: "#9fdcff", core: "#ffffff",
           });
         }
@@ -2336,12 +2353,14 @@ export class Game {
     // Sort actors by Y for crisp 2.5D overlap
     const actors = [
       ...this.enemies.map((e) => ({ kind: "enemy", y: e.y, ref: e })),
+      ...(this.mephDeath?[{kind:"mephDeath",y:this.mephDeath.y,ref:this.mephDeath}]:[]),
       { kind: "player", y: this.player.y, ref: this.player },
       ...(this.floor.npcs || []).flatMap((n) => [{ kind: "npc", y: n.y, ref: n }, { kind: "prop", y: n.propY, ref: n }]),
     ].sort((a, b) => a.y - b.y);
 
     const nowTick = (performance.now() / 320) | 0;
     for (const item of actors) {
+      if(item.kind==="mephDeath"){drawMephisto(frame,item.ref,item.ref);continue;}
       if (item.kind === "npc" || item.kind === "prop") {
         this.drawNpc(frame, paint, item);
         continue;
@@ -2401,7 +2420,7 @@ export class Game {
         const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
 
         const vaelStart=this.devTest&&e.boss?performance.now():0;
-        const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint)));
+        const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint))||(e.kind==='boss_meshifto'&&drawMephistoLive(frame,e,tint)));
         if(vaelHD && this.devTest) this.devTest.hdMs+=performance.now()-vaelStart;
         if(!vaelHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
@@ -2439,6 +2458,7 @@ export class Game {
       if (pr.attachFx && (!pr.ignisBolt || this.fx.dynamic.some(x=>x.inst===pr.attachFx))) continue;
       const col = hex(pr.color);
       const core = hex(pr.core);
+      if(pr.mephArt&&(!this.devTest||this.devTest.hd)){const d=Math.hypot(pr.vx,pr.vy)||1,ux=pr.vx/d,uy=pr.vy/d;for(let j=0;j<4;j++){const x=pr.x-ux*j*3,y=pr.y-uy*j*3,z=j%2?2:-2;paint.line(x,y,x-ux*3-uy*z,y-uy*3+ux*z,col,1-j*.17);}}
       paint.rect(pr.x - 2, pr.y - 2, 4, 4, col);
       paint.rect(pr.x - 1, pr.y - 1, 2, 2, core);
       paint.glow(pr.x, pr.y, 9, col, 0.55);

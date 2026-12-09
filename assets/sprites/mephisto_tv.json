@@ -1,0 +1,109 @@
+{
+  "cellWidth": 172,
+  "cellHeight": 152,
+  "columns": 6,
+  "frameCount": 18,
+  "anchor": [
+    86,
+    128
+  ],
+  "sequences": {
+    "idle": [
+      [
+        0,
+        1
+      ],
+      [
+        300,
+        300
+      ]
+    ],
+    "walk": [
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        150,
+        150,
+        150
+      ]
+    ],
+    "bolt": [
+      [
+        5,
+        6,
+        7
+      ],
+      [
+        140,
+        140,
+        180
+      ]
+    ],
+    "lightning": [
+      [
+        5,
+        8,
+        6
+      ],
+      [
+        140,
+        160,
+        180
+      ]
+    ],
+    "poison": [
+      [
+        8,
+        9,
+        10
+      ],
+      [
+        150,
+        170,
+        200
+      ]
+    ],
+    "summon": [
+      [
+        11,
+        12,
+        13
+      ],
+      [
+        150,
+        170,
+        200
+      ]
+    ],
+    "rage": [
+      [
+        14,
+        15
+      ],
+      [
+        200,
+        220
+      ]
+    ],
+    "hit": [
+      [
+        16
+      ],
+      [
+        180
+      ]
+    ],
+    "death": [
+      [
+        17
+      ],
+      [
+        160
+      ]
+    ]
+  },
+  "source": "Detailed dark Mephisto sprite artwork from the conversation, sampled at 2x world dimensions; green FX removed, existing timing retained"
+}

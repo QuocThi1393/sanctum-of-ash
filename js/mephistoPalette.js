@@ -1,0 +1,2 @@
+import {TILE} from "./dungeon.js";
+export function darkenMephistoRoom(f){if(!f?.bossRoom||f.floorNum!==4)return;const r=f.bossRoom;if(!r||f.mephPalette)return;for(let y=Math.max(0,r.y*TILE);y<Math.min(f.h,(r.y+r.h)*TILE);y++)for(let x=Math.max(0,r.x*TILE);x<Math.min(f.w,(r.x+r.w)*TILE);x++){let i=y*f.w+x,c=f.pixels[i],R=c&255,G=c>>>8&255,B=c>>>16&255;if((R>G*1.18&&R>B*1.1)||(G>R*1.25&&G>B*1.2)){let a=Math.round(.26*R+.52*G+.22*B);let v=Math.min(71,Math.round(19+a*.56));f.pixels[i]=(0xff000000|(v+8)<<16|(v+3)<<8|v)>>>0;}}f.mephPalette=true;}
