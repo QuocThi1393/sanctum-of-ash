@@ -1,3 +1,4 @@
+import { loadMalakor, drawMalakorLive } from "./malakorTV.js";
 import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
 import { FxManager, FX_LIB } from "./fxManager.js";
@@ -481,6 +482,7 @@ export class Game {
 
     // Decode and compile the approved native-resolution atlas before the boss encounter.
     if (!this.devTest && this.enemies.some(e => e.kind === "boss_vaelgor")) loadVaelgorTV();
+    if ((!this.devTest || this.devTest.hd) && this.enemies.some(e => e.kind === "boss_malakor")) loadMalakor();
     this.centerCamera();
     music.play(floorNum === 0 ? "camp" : "dungeon");
     this.ui.onFloorChange?.(this.floor);
@@ -490,8 +492,8 @@ export class Game {
 
   startDeveloperTest(floorNum, classId, low, hd) {
     if (!this.devTest) this.meta = {hellUnlocked:false, collection:{}};
-    this.devTest = {floorNum, classId, hd:!!hd && floorNum===1, hdMs:0, samples:[], lastFrame:0};
-    if(this.devTest.hd) loadVaelgorTV();
+    this.devTest = {floorNum, classId, hd:!!hd && (floorNum===1||floorNum===2), hdMs:0, samples:[], lastFrame:0};
+    if(this.devTest.hd){if(floorNum===1)loadVaelgorTV();else if(floorNum===2)loadMalakor();}
     this.setGfx(low);
     this.startClass(classId, {continueSave:false});
     const p=this.player;
@@ -512,8 +514,8 @@ export class Game {
   }
   setDeveloperHD(hd) {
     if(!this.devTest)return;
-    this.devTest.hd=!!hd && this.devTest.floorNum===1;
-    if(this.devTest.hd)loadVaelgorTV();
+    this.devTest.hd=!!hd && (this.devTest.floorNum===1||this.devTest.floorNum===2);
+    if(this.devTest.hd){if(this.devTest.floorNum===1)loadVaelgorTV();else loadMalakor();}
     this.resetDeveloperMetrics();
   }
   resetDeveloperMetrics(){if(this.devTest){this.devTest.samples.length=0;this.devTest.lastFrame=0;}}
@@ -530,6 +532,9 @@ export class Game {
       if(!vaelgorTVReady())return false;
       const dx=this.player.x-e.x,dy=this.player.y-e.y,dist=Math.hypot(dx,dy)||1;
       e.vaelPreview={name:step,elapsed:0,dx:dx/dist,dy:dy/dist};e.flip=dx<0;e.dormant=false;e.alerted=true;e.bossSkillCd=Math.max(2,e.bossSkillCd||0);return true;
+    }
+    if(e.kind==="boss_malakor" && step==="bolt"){
+      e.dormant=false;e.alerted=true;e.flip=this.player.x<e.x;e.cdTimer=e.cd;this.fireEnemyProjectile(e);return true;
     }
     if(step==="rage"){if(!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}return true;}
     if(e.kind==="boss_meshifto"&&Number(step)===2&&!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}
@@ -1060,6 +1065,7 @@ export class Game {
   enrageBoss(e) {
     e.preEnrage = { atk: e.atk, spd: e.spd, cd: e.cd };
     e.enraged = true;
+    if(e.kind==="boss_malakor")e.malRage=.34;
     const k = DIFF.bossEnrage;
     e.atk = Math.round(e.atk * k);
     e.spd *= k;
@@ -1507,6 +1513,7 @@ export class Game {
         }
         if(a.elapsed<vaelDuration(a.name))continue;e.vaelPreview=null;
       }
+      if(e.kind==="boss_malakor"){e.malClock=(e.malClock||0)+dt;e.malSpecial=Math.max(0,(e.malSpecial||0)-dt);e.malBolt=Math.max(0,(e.malBolt||0)-dt);e.malRage=Math.max(0,(e.malRage||0)-dt);e.malMoving=false;}
       if (e.flashT > 0) e.flashT -= dt;
       if (e.swingT > 0) e.swingT -= dt;
       if(e.kind==='boss_vaelgor'){e.vaelVisual=Math.max(0,(e.vaelVisual||0)-dt);e.vaelMelee=Math.max(0,(e.vaelMelee||0)-dt);e.vaelMoving=false;}
@@ -1589,23 +1596,25 @@ export class Game {
         if (this.canEnemyStand(e, e.x + vx, e.y)) e.x += vx;
         if (this.canEnemyStand(e, e.x, e.y + vy)) e.y += vy;
         if(e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
+        if(e.kind==='boss_malakor')e.malMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
       } else if (e.cdTimer <= 0) {
         e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
         e.swingT = e.swingDur = 0.4;
         if(e.kind==='boss_vaelgor')e.vaelMelee=.4;
         if (e.ranged) {
-          const ang = Math.atan2(dy, dx), shot = 115 * (e.boss ? DIFF.rangedBossShot : 1);
-          this.projectiles.push({
-            from: "enemy", x: e.x, y: e.y - 8,
-            vx: Math.cos(ang) * shot, vy: Math.sin(ang) * shot,
-            r: 4, life: 1.5, dmg: e.atk, color: e.projCol, core: "#ffffff",
-          });
+          this.fireEnemyProjectile(e);
         } else {
           this.fx.spawn(FX_LIB.hitSpark, { x: p.x, y: p.y - 8, palette: ["#4a0810", "#a6182a", "#ff4a5e", "#ffffff"] }, 0.35);
           this.damagePlayer(e.atk);
         }
       }
     }
+  }
+
+  fireEnemyProjectile(e){
+    const ang=Math.atan2(this.player.y-e.y,this.player.x-e.x), shot=115*(e.boss?DIFF.rangedBossShot:1);
+    if(e.kind==='boss_malakor'){e.malBolt=.44;e.swingT=e.swingDur=.4;}
+    this.projectiles.push({from:'enemy',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
   }
 
   // Walkable, and for a boss also inside its own room
@@ -1636,6 +1645,7 @@ export class Game {
   resetBoss(e) {
     if (e.enraged && e.preEnrage) Object.assign(e, e.preEnrage);
     e.enraged = false;
+    e.malSpecial=e.malBolt=e.malRage=e.malClock=0;e.malMoving=false;e.malSummoned=false;
     e.x = e.homeX;
     e.y = e.homeY;
     e.hp = e.maxHp;
@@ -1725,6 +1735,7 @@ export class Game {
       }, 650);
       this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 44, dmg: Math.round(e.atk * 1.65 * DIFF.bossSkillMul), shake: 3, sound: "fireball" });
     } else if (e.kind === "boss_malakor") {
+      e.malSpecial=1.1;e.malSummoned=this.enemies.length<5;
       sfx.ice();
       this.fx.addTelegraph(tx, ty, 46, 0.85, "#48d8ff");
       this.fx.spawn(FX_LIB.iceSpikes, { x: tx, y: ty }, 1.3);
@@ -2367,7 +2378,7 @@ export class Game {
         const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
 
         const vaelStart=this.devTest&&e.boss?performance.now():0;
-        const vaelHD=(!this.devTest||this.devTest.hd)&&e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint);
+        const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint)));
         if(vaelHD && this.devTest) this.devTest.hdMs+=performance.now()-vaelStart;
         if(!vaelHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
