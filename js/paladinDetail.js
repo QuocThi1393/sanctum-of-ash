@@ -1,5 +1,6 @@
 import { HERO_SCALE,NPC_SCALE,scaleSprite,scalePoint } from './actorScale.js';
 import { PALADIN_ATLAS } from './paladinAtlas.js';
+import { WIZARD_ATLAS } from './wizardAtlas.js';
 import { paladinPose } from './paladinLive.js';
 // Local 3x art patch, not a higher resolution world. A low-res proxy participates in the
 // existing actor/foreground order; cells touched by foreground effects keep that proxy.
@@ -15,11 +16,26 @@ function pixels(img,x,y,w,h) {
   return {w,h,ox:33,oy:75,color,light:new Uint32Array(w*h)};
 }
 function load(path,fn){const im=new Image();im.onload=()=>{try{fn(im)}catch(e){console.warn('Paladin detail unavailable',e)}};im.src=path;}
-const body=[], mageBody=[], alchBody=[], paladinNew=[];let sword=null, mageStaff=null, alchFlask=null;
+const body=[], mageBody=[], alchBody=[], paladinNew=[], wizardNew=[];let sword=null, mageStaff=null, alchFlask=null;
 if(typeof Image!=='undefined'&&typeof document!=='undefined'){
   load('assets/sprites/alchemist_hd.png',im=>{if(im.width!==132||im.height!==72)return;for(let i=0;i<2;i++){const b=pixels(im,i*66,0,66,72);b.oy=66;alchBody.push(b);}});
   load('assets/sprites/alchemist_flask_hd.png',im=>{if(im.width===21&&im.height===24)alchFlask=pixels(im,0,0,21,24);});
   load('assets/sprites/mage_hd.png',im=>{if(im.width!==132||im.height!==78)return;for(let i=0;i<2;i++){const b=pixels(im,i*66,0,66,78);b.oy=72;mageBody.push(b);}});
+  // Wizard .16c: compact shared clips and the approved six-frame staff raise.
+  load('assets/sprites/wizard_16c_body.png',im=>{
+    const meta=WIZARD_ATLAS,[w,h]=meta.cell;
+    if(im.width!==w*meta.cols||im.height!==h*meta.rows)return;
+    const extract=m=>{
+      const [l,t,r,d]=m.bounds,b=pixels(im,m.x+l,m.y+t,r-l,d-t);
+      b.ox=meta.anchor[0]-l;b.oy=meta.anchor[1]-t;scaleSprite(b,HERO_SCALE);return b;
+    };
+    const all=meta.frames.map(m=>{
+      const [l,t]=m.bounds;
+      return {body:extract(m),hand:[m.hand[0]-l,m.hand[1]-t],angle:m.staffAngle*Math.PI/180,
+        visibility:m.visibility,baked:m.baked?extract(m.baked):null};
+    });
+    wizardNew.push(...all);
+  });
   load('assets/sprites/mage_staff_hd.png',im=>{if(im.width===21&&im.height===60)mageStaff=pixels(im,0,0,21,60);});
   load('assets/sprites/paladin_hd.png',im=>{if(im.width!==132||im.height!==81)return;body.push(pixels(im,0,0,66,81),pixels(im,66,0,66,81));});
   load('assets/sprites/paladin_16b_body.png',im=>{
@@ -29,6 +45,15 @@ if(typeof Image!=='undefined'&&typeof document!=='undefined'){
   load('assets/sprites/paladin_sword_hd.png',im=>{if(im.width===21&&im.height===48)sword=pixels(im,0,0,21,48);});
 }
 const weapons=new Map();
+const fadedWeapons=new WeakMap();
+function fadeWizardWeapon(sprite,visibility){
+  if(visibility===undefined||visibility>=1)return sprite;
+  let variants=fadedWeapons.get(sprite);if(!variants)fadedWeapons.set(sprite,variants=new Map());
+  if(variants.has(visibility))return variants.get(visibility);
+  const color=sprite.color.slice(),light=sprite.light.slice();
+  for(let y=0;y<sprite.h;y++)for(let x=0;x<sprite.w;x++)if(((x*17+y*29)%100)>=visibility*100){color[y*sprite.w+x]=0;light[y*sprite.w+x]=0;}
+  const result={...sprite,color,light};variants.set(visibility,result);return result;
+}
 function upscale(w){const a={w:w.w*S,h:w.h*S,color:new Uint32Array(w.w*w.h*S*S),light:new Uint32Array(w.w*w.h*S*S)};for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++){const i=(y/S|0)*w.w+(x/S|0),j=y*a.w+x;a.color[j]=w.color[i];a.light[j]=w.light[i];}return a;}
 function weapon(key,isMage=false,isAlch=false){if(isAlch&&key==='flask'&&alchFlask)return {sprite:alchFlask,pivot:[10,22]};if(isMage&&key==='staff'&&mageStaff)return {sprite:mageStaff,pivot:[10,36]};if(!isMage&&!isAlch&&(key==='sword'||key==='paladin_sword')){key='paladin_sword';if(sword)return {sprite:sword,pivot:[10,37]};}const w=WEAPON_SPRITES[key],p=WEAPON_PIVOT[key];if(!w||!p)return null;if(!weapons.has(key))weapons.set(key,upscale(w));return {sprite:weapons.get(key),pivot:p.map(x=>x*S)};}
 function mixed(c,b,l){const a=(c>>>24)/255,ia=1-a;const r=Math.min(255,Math.round((c&255)*a+(b&255)*ia)+(l&255));const g=Math.min(255,Math.round((c>>>8&255)*a+(b>>>8&255)*ia)+(l>>>8&255));const bl=Math.min(255,Math.round((c>>>16&255)*a+(b>>>16&255)*ia)+(l>>>16&255));return (0xff000000|bl<<16|g<<8|r)>>>0;}
@@ -39,15 +64,16 @@ export class PaladinDetail {
   draw(frame,p,animIdx,weaponKey,angle){
     const isMage=p.classId==='mage', isAlch=p.classId==='alchemist', frames=isAlch?alchBody:isMage?mageBody:body;
     if(!this.base.parentElement)return false;
-    const pose=!isMage&&!isAlch&&paladinNew.length===55?paladinNew[paladinPose(p)?.index]:null;
+    const pose=isMage?(wizardNew.length===WIZARD_ATLAS.frames.length?wizardNew[paladinPose(p)?.index]:null):(!isAlch&&paladinNew.length===55?paladinNew[paladinPose(p)?.index]:null);
     if(!pose&&frames.length!==2)return false;
-    const raw=pose?pose.body:frames[animIdx],scaled=scaleSprite(raw,HERO_SCALE),b=p.flip?{...scaled,ox:scaled.w-1-scaled.ox}:scaled;
+    const baked=isMage&&weaponKey==='staff'&&pose?.baked;
+    const raw=baked|| (pose?pose.body:frames[animIdx]),scaled=scaleSprite(raw,HERO_SCALE),b=p.flip?{...scaled,ox:scaled.w-1-scaled.ox}:scaled;
     const original=weapon(weaponKey,isMage,isAlch);if(!original)return false;
     const ws=scaleSprite(original.sprite,HERO_SCALE),pivot=scalePoint(original.pivot,original.sprite,ws),w={sprite:ws,pivot};
-    const hand=pose?pose.hand:[isAlch?52:isMage?56:24,(isAlch?29:isMage?32:53)+animIdx*((isMage||isAlch)?1:2)];
+    const hand=baked?[raw.ox,raw.oy]:pose?pose.hand:[isAlch?52:isMage?56:24,(isAlch?29:isMage?32:53)+animIdx*((isMage||isAlch)?1:2)];
     const [hx0,hy]=scalePoint(hand,raw,b),hx=p.flip?b.w-1-hx0:hx0;
     const px=Math.round(p.x),py=Math.round(p.y),wx=px*S-b.ox+hx,wy=py*S-b.oy+hy;
-    const r=Math.ceil(Math.hypot(Math.max(pivot[0],ws.w-pivot[0]),Math.max(pivot[1],ws.h-pivot[1]))/S)+1;
+    const r=baked?0:Math.ceil(Math.hypot(Math.max(pivot[0],ws.w-pivot[0]),Math.max(pivot[1],ws.h-pivot[1]))/S)+1;
     // Bound by the actual padded sprite and weapon, not the old 22x27 crop.
     const x=Math.max(0,Math.floor(Math.min(px-b.ox/S,wx/S-r))-frame.ox),y=Math.max(0,Math.floor(Math.min(py-b.oy/S,wy/S-r))-frame.oy);
     const x2=Math.min(frame.w,Math.ceil(Math.max(px+(b.w-b.ox)/S,wx/S+r+1))-frame.ox),y2=Math.min(frame.h,Math.ceil(Math.max(py+(b.h-b.oy)/S,wy/S+r+1))-frame.oy);
@@ -57,7 +83,7 @@ export class PaladinDetail {
     const f=this.patch;f.ox=(frame.ox+x)*S;f.oy=(frame.oy+y)*S;
     drawCompiledSprite(f,b,px*S,py*S,{flip:p.flip,flash:p.hp>0&&p.flashT>0});
     const swordKey=!isMage&&!isAlch&&(weaponKey==='sword'||weaponKey==='paladin_sword');
-    drawRotatedSprite(f,w.sprite,wx,wy,w.pivot[0],w.pivot[1],pose?pose.angle:angle+(swordKey?1.65:0),{flip:p.flip});
+    if(!baked)drawRotatedSprite(f,isMage?fadeWizardWeapon(w.sprite,pose?.visibility):w.sprite,wx,wy,w.pivot[0],w.pivot[1],pose?pose.angle:angle+(swordKey?1.65:0),{flip:p.flip});
     this.x=x;this.y=y;this.lw=lw;this.lh=lh;
     for(let j=0;j<lh;j++)for(let i=0;i<lw;i++){
       let proxy=0;const start=j*S*f.w+i*S;for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const c=f.color[start+dy*f.w+dx];if(c)proxy=c;}
