@@ -600,9 +600,9 @@ export class Game {
       this.perf.frames++;
       if(this.devTest && document.visibilityState!=="hidden") { const d=this.devTest; if(d.lastFrame){d.samples.push({dt:rawDt*1000,work:performance.now()-t0,hd:d.hdMs});if(d.samples.length>600)d.samples.shift();} d.lastFrame=now; } else if(this.devTest) this.devTest.lastFrame=0;
     }
-    if(this.state==="dead" && (this.player?.classId==="paladin" || this.player?.classId==="mage")){
+    if(this.state==="dead" && (this.player?.classId==="paladin" || this.player?.classId==="mage" || this.player?.classId==="alchemist")){
       const pose=paladinPose(this.player);
-      if(pose?.state==="death" && pose.elapsed<(this.player.classId==="mage"?760:720)){stepPaladin(this.player,dt);this.render();}
+      if(pose?.state==="death" && pose.elapsed<(this.player.classId==="paladin"?720:760)){stepPaladin(this.player,dt);this.render();}
     }
     if (this.running) requestAnimationFrame((t) => this.loop(t));
   }

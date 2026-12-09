@@ -1,9 +1,10 @@
 import { PALADIN_ATLAS } from './paladinAtlas.js';
 import { WIZARD_ATLAS } from './wizardAtlas.js';
+import { ALCHEMIST_ATLAS } from './alchemistAtlas.js';
 import { makeAnimator } from './paladinAnimator.js';
 // Transient states: never written into save or player object.
 const states=new WeakMap();
-const metaFor=p=>p?.classId==='paladin'?PALADIN_ATLAS:p?.classId==='mage'?WIZARD_ATLAS:null;
+const metaFor=p=>p?.classId==='paladin'?PALADIN_ATLAS:p?.classId==='mage'?WIZARD_ATLAS:p?.classId==='alchemist'?ALCHEMIST_ATLAS:null;
 function animator(p){let a=states.get(p);if(!a){a=makeAnimator(metaFor(p));states.set(p,a);}return a;}
 export function resetPaladin(p){if(metaFor(p))states.delete(p);}
 export function paladinAction(p,name){if(metaFor(p))animator(p).action(name);}

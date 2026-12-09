@@ -1,0 +1,1036 @@
+{
+  "cell": [
+    144,
+    126
+  ],
+  "anchor": [
+    72,
+    105
+  ],
+  "scale": 3,
+  "displayScale": 1.2,
+  "previewCell": [
+    192,
+    168
+  ],
+  "previewAnchor": [
+    96,
+    132
+  ],
+  "source": "e46f1897e1c8c5c626bc08337394eaeb1383204d",
+  "weaponSource": "8e4744a8a89cb8f98617dc4e1ae93f49ee5fb931",
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 4,
+      "ms": 1120,
+      "loop": true
+    },
+    "walk": {
+      "start": 4,
+      "count": 8,
+      "ms": 560,
+      "loop": true
+    },
+    "basic": {
+      "start": 12,
+      "count": 6,
+      "ms": 280,
+      "loop": false
+    },
+    "q": {
+      "start": 18,
+      "count": 6,
+      "ms": 320,
+      "loop": false
+    },
+    "e": {
+      "start": 24,
+      "count": 8,
+      "ms": 400,
+      "loop": false
+    },
+    "r": {
+      "start": 32,
+      "count": 6,
+      "ms": 520,
+      "loop": false
+    },
+    "dash": {
+      "start": 38,
+      "count": 6,
+      "ms": 220,
+      "loop": false
+    },
+    "hit": {
+      "start": 44,
+      "count": 3,
+      "ms": 180,
+      "loop": false
+    },
+    "death": {
+      "start": 47,
+      "count": 6,
+      "ms": 760,
+      "loop": false
+    }
+  },
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "hand": [
+        91,
+        68
+      ],
+      "flaskAngle": 0,
+      "visibility": 1,
+      "clip": "idle",
+      "pose": 0,
+      "bounds": [
+        47,
+        39,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 144,
+      "y": 0,
+      "hand": [
+        90.7,
+        66.53
+      ],
+      "flaskAngle": -5,
+      "visibility": 1,
+      "clip": "idle",
+      "pose": 1,
+      "bounds": [
+        47,
+        38,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 288,
+      "y": 0,
+      "hand": [
+        90.45,
+        65.21
+      ],
+      "flaskAngle": -8,
+      "visibility": 1,
+      "clip": "idle",
+      "pose": 2,
+      "bounds": [
+        47,
+        37,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 432,
+      "y": 0,
+      "hand": [
+        90.78,
+        66.66
+      ],
+      "flaskAngle": -4,
+      "visibility": 1,
+      "clip": "idle",
+      "pose": 3,
+      "bounds": [
+        47,
+        38,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 576,
+      "y": 0,
+      "hand": [
+        92.56,
+        65.26
+      ],
+      "flaskAngle": 5,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 0,
+      "bounds": [
+        47,
+        38,
+        98,
+        108
+      ]
+    },
+    {
+      "x": 720,
+      "y": 0,
+      "hand": [
+        92.96,
+        64.13
+      ],
+      "flaskAngle": 0.61,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 1,
+      "bounds": [
+        48,
+        37,
+        98,
+        108
+      ]
+    },
+    {
+      "x": 864,
+      "y": 0,
+      "hand": [
+        93.77,
+        64.77
+      ],
+      "flaskAngle": -10,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 2,
+      "bounds": [
+        48,
+        36,
+        99,
+        108
+      ]
+    },
+    {
+      "x": 1008,
+      "y": 0,
+      "hand": [
+        94.33,
+        66.88
+      ],
+      "flaskAngle": -20.61,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 3,
+      "bounds": [
+        45,
+        37,
+        99,
+        108
+      ]
+    },
+    {
+      "x": 0,
+      "y": 126,
+      "hand": [
+        94.5,
+        69.13
+      ],
+      "flaskAngle": -25,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 4,
+      "bounds": [
+        43,
+        38,
+        100,
+        108
+      ]
+    },
+    {
+      "x": 144,
+      "y": 126,
+      "hand": [
+        94.33,
+        66.88
+      ],
+      "flaskAngle": -20.61,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 5,
+      "bounds": [
+        42,
+        37,
+        99,
+        108
+      ]
+    },
+    {
+      "x": 288,
+      "y": 126,
+      "hand": [
+        93.77,
+        64.77
+      ],
+      "flaskAngle": -10,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 6,
+      "bounds": [
+        43,
+        36,
+        99,
+        108
+      ]
+    },
+    {
+      "x": 432,
+      "y": 126,
+      "hand": [
+        92.96,
+        64.13
+      ],
+      "flaskAngle": 0.61,
+      "visibility": 1,
+      "clip": "walk",
+      "pose": 7,
+      "bounds": [
+        45,
+        37,
+        98,
+        108
+      ]
+    },
+    {
+      "x": 576,
+      "y": 126,
+      "hand": [
+        96.54,
+        73.46
+      ],
+      "flaskAngle": 68,
+      "visibility": 1,
+      "clip": "basic",
+      "pose": 0,
+      "bounds": [
+        46,
+        40,
+        102,
+        108
+      ]
+    },
+    {
+      "x": 720,
+      "y": 126,
+      "hand": [
+        97.06,
+        76.52
+      ],
+      "flaskAngle": 93,
+      "visibility": 1,
+      "clip": "basic",
+      "pose": 1,
+      "bounds": [
+        46,
+        41,
+        102,
+        108
+      ]
+    },
+    {
+      "x": 864,
+      "y": 126,
+      "hand": [
+        95.63,
+        72.68
+      ],
+      "flaskAngle": 75,
+      "visibility": 1,
+      "clip": "basic",
+      "pose": 2,
+      "bounds": [
+        47,
+        40,
+        101,
+        108
+      ]
+    },
+    {
+      "x": 1008,
+      "y": 126,
+      "hand": [
+        93.32,
+        69.15
+      ],
+      "flaskAngle": 32,
+      "visibility": 1,
+      "clip": "basic",
+      "pose": 3,
+      "bounds": [
+        48,
+        39,
+        98,
+        108
+      ]
+    },
+    {
+      "x": 0,
+      "y": 252,
+      "hand": [
+        90.18,
+        65.75
+      ],
+      "flaskAngle": -8,
+      "visibility": 1,
+      "clip": "basic",
+      "pose": 4,
+      "bounds": [
+        47,
+        38,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 144,
+      "y": 252,
+      "hand": [
+        91,
+        68
+      ],
+      "flaskAngle": 0,
+      "visibility": 1,
+      "clip": "basic",
+      "pose": 5,
+      "bounds": [
+        47,
+        39,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 288,
+      "y": 252,
+      "hand": [
+        96.34,
+        70.98
+      ],
+      "flaskAngle": 65,
+      "visibility": 1,
+      "clip": "q",
+      "pose": 0,
+      "bounds": [
+        46,
+        40,
+        102,
+        108
+      ]
+    },
+    {
+      "x": 432,
+      "y": 252,
+      "hand": [
+        97.23,
+        75.92
+      ],
+      "flaskAngle": 110,
+      "visibility": 1,
+      "clip": "q",
+      "pose": 1,
+      "bounds": [
+        45,
+        41,
+        102,
+        108
+      ]
+    },
+    {
+      "x": 576,
+      "y": 252,
+      "hand": [
+        94.55,
+        77.18
+      ],
+      "flaskAngle": 135,
+      "visibility": 1,
+      "clip": "q",
+      "pose": 2,
+      "bounds": [
+        46,
+        40,
+        99,
+        108
+      ]
+    },
+    {
+      "x": 720,
+      "y": 252,
+      "hand": [
+        94.7,
+        71.6
+      ],
+      "flaskAngle": 64,
+      "visibility": 1,
+      "clip": "q",
+      "pose": 3,
+      "bounds": [
+        47,
+        39,
+        100,
+        108
+      ]
+    },
+    {
+      "x": 864,
+      "y": 252,
+      "hand": [
+        89.9,
+        65.38
+      ],
+      "flaskAngle": -10,
+      "visibility": 1,
+      "clip": "q",
+      "pose": 4,
+      "bounds": [
+        47,
+        38,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 1008,
+      "y": 252,
+      "hand": [
+        91,
+        68
+      ],
+      "flaskAngle": 0,
+      "visibility": 1,
+      "clip": "q",
+      "pose": 5,
+      "bounds": [
+        47,
+        39,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 0,
+      "y": 378,
+      "hand": [
+        93.69,
+        78.48
+      ],
+      "flaskAngle": 100,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 0,
+      "bounds": [
+        47,
+        40,
+        99,
+        108
+      ]
+    },
+    {
+      "x": 144,
+      "y": 378,
+      "hand": [
+        90.9,
+        83.08
+      ],
+      "flaskAngle": 145,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 1,
+      "bounds": [
+        45,
+        42,
+        100,
+        108
+      ]
+    },
+    {
+      "x": 288,
+      "y": 378,
+      "hand": [
+        91.7,
+        82.38
+      ],
+      "flaskAngle": 160,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 2,
+      "bounds": [
+        44,
+        43,
+        98,
+        108
+      ]
+    },
+    {
+      "x": 432,
+      "y": 378,
+      "hand": [
+        91.85,
+        75.16
+      ],
+      "flaskAngle": 80,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 3,
+      "bounds": [
+        47,
+        41,
+        97,
+        108
+      ]
+    },
+    {
+      "x": 576,
+      "y": 378,
+      "hand": [
+        81.83,
+        61.22
+      ],
+      "flaskAngle": -35,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 4,
+      "bounds": [
+        46,
+        37,
+        94,
+        108
+      ]
+    },
+    {
+      "x": 720,
+      "y": 378,
+      "hand": [
+        86.84,
+        62.08
+      ],
+      "flaskAngle": -25,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 5,
+      "bounds": [
+        47,
+        37,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 864,
+      "y": 378,
+      "hand": [
+        89.99,
+        65.5
+      ],
+      "flaskAngle": -10,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 6,
+      "bounds": [
+        47,
+        38,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 1008,
+      "y": 378,
+      "hand": [
+        91,
+        68
+      ],
+      "flaskAngle": 0,
+      "visibility": 1,
+      "clip": "e",
+      "pose": 7,
+      "bounds": [
+        47,
+        39,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 0,
+      "y": 504,
+      "hand": [
+        84.46,
+        63.38
+      ],
+      "flaskAngle": -42,
+      "visibility": 1,
+      "clip": "r",
+      "pose": 0,
+      "bounds": [
+        46,
+        39,
+        94,
+        108
+      ]
+    },
+    {
+      "x": 144,
+      "y": 504,
+      "hand": [
+        77.8,
+        62.3
+      ],
+      "flaskAngle": -70,
+      "visibility": 1,
+      "clip": "r",
+      "pose": 1,
+      "bounds": [
+        46,
+        37,
+        94,
+        108
+      ]
+    },
+    {
+      "x": 288,
+      "y": 504,
+      "hand": [
+        73.52,
+        64.57
+      ],
+      "flaskAngle": -95,
+      "visibility": 1,
+      "clip": "r",
+      "pose": 2,
+      "bounds": [
+        45,
+        36,
+        93,
+        108
+      ]
+    },
+    {
+      "x": 432,
+      "y": 504,
+      "hand": [
+        74.79,
+        64.97
+      ],
+      "flaskAngle": -92,
+      "visibility": 1,
+      "clip": "r",
+      "pose": 3,
+      "bounds": [
+        46,
+        37,
+        94,
+        108
+      ]
+    },
+    {
+      "x": 576,
+      "y": 504,
+      "hand": [
+        84.31,
+        63.15
+      ],
+      "flaskAngle": -45,
+      "visibility": 1,
+      "clip": "r",
+      "pose": 4,
+      "bounds": [
+        47,
+        39,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 720,
+      "y": 504,
+      "hand": [
+        91,
+        68
+      ],
+      "flaskAngle": 0,
+      "visibility": 1,
+      "clip": "r",
+      "pose": 5,
+      "bounds": [
+        47,
+        39,
+        96,
+        108
+      ]
+    },
+    {
+      "x": 864,
+      "y": 504,
+      "hand": [
+        97.02,
+        76.67
+      ],
+      "flaskAngle": 55,
+      "visibility": 1,
+      "clip": "dash",
+      "pose": 0,
+      "bounds": [
+        45,
+        41,
+        102,
+        108
+      ]
+    },
+    {
+      "x": 1008,
+      "y": 504,
+      "hand": [
+        99.23,
+        82.17
+      ],
+      "flaskAngle": 80,
+      "visibility": 1,
+      "clip": "dash",
+      "pose": 1,
+      "bounds": [
+        44,
+        44,
+        105,
+        108
+      ]
+    },
+    {
+      "x": 0,
+      "y": 630,
+      "hand": [
+        100.34,
+        83.9
+      ],
+      "flaskAngle": 85,
+      "visibility": 1,
+      "clip": "dash",
+      "pose": 2,
+      "bounds": [
+        43,
+        45,
+        107,
+        108
+      ]
+    },
+    {
+      "x": 144,
+      "y": 630,
+      "hand": [
+        99.09,
+        80.08
+      ],
+      "flaskAngle": 65,
+      "visibility": 1,
+      "clip": "dash",
+      "pose": 3,
+      "bounds": [
+        41,
+        43,
+        104,
+        108
+      ]
+    },
+    {
+      "x": 288,
+      "y": 630,
+      "hand": [
+        96.54,
+        73.44
+      ],
+      "flaskAngle": 30,
+      "visibility": 1,
+      "clip": "dash",
+      "pose": 4,
+      "bounds": [
+        45,
+        41,
+        102,
+        108
+      ]
+    },
+    {
+      "x": 432,
+      "y": 630,
+      "hand": [
+        91.7,
+        67.59
+      ],
+      "flaskAngle": 0,
+      "visibility": 1,
+      "clip": "dash",
+      "pose": 5,
+      "bounds": [
+        48,
+        39,
+        97,
+        108
+      ]
+    },
+    {
+      "x": 576,
+      "y": 630,
+      "hand": [
+        83.32,
+        67.3
+      ],
+      "flaskAngle": -45,
+      "visibility": 1,
+      "clip": "hit",
+      "pose": 0,
+      "bounds": [
+        42,
+        42,
+        92,
+        108
+      ]
+    },
+    {
+      "x": 720,
+      "y": 630,
+      "hand": [
+        86.82,
+        66.87
+      ],
+      "flaskAngle": -22,
+      "visibility": 1,
+      "clip": "hit",
+      "pose": 1,
+      "bounds": [
+        44,
+        40,
+        92,
+        108
+      ]
+    },
+    {
+      "x": 864,
+      "y": 630,
+      "hand": [
+        89.78,
+        67.45
+      ],
+      "flaskAngle": -4,
+      "visibility": 1,
+      "clip": "hit",
+      "pose": 2,
+      "bounds": [
+        46,
+        39,
+        95,
+        108
+      ]
+    },
+    {
+      "x": 1008,
+      "y": 630,
+      "hand": [
+        86.38,
+        67.35
+      ],
+      "flaskAngle": -20,
+      "visibility": 1,
+      "clip": "death",
+      "pose": 0,
+      "bounds": [
+        44,
+        41,
+        92,
+        108
+      ]
+    },
+    {
+      "x": 0,
+      "y": 756,
+      "hand": [
+        79.37,
+        61.76
+      ],
+      "flaskAngle": -40,
+      "visibility": 1,
+      "clip": "death",
+      "pose": 1,
+      "bounds": [
+        39,
+        42,
+        96,
+        107
+      ]
+    },
+    {
+      "x": 144,
+      "y": 756,
+      "hand": [
+        74.63,
+        58.98
+      ],
+      "flaskAngle": -45,
+      "visibility": 1,
+      "clip": "death",
+      "pose": 2,
+      "bounds": [
+        38,
+        44,
+        99,
+        107
+      ]
+    },
+    {
+      "x": 288,
+      "y": 756,
+      "hand": [
+        69.02,
+        57.54
+      ],
+      "flaskAngle": -50,
+      "visibility": 1,
+      "clip": "death",
+      "pose": 3,
+      "bounds": [
+        34,
+        52,
+        101,
+        107
+      ]
+    },
+    {
+      "x": 432,
+      "y": 756,
+      "hand": [
+        61.88,
+        59.75
+      ],
+      "flaskAngle": -45,
+      "visibility": 1,
+      "clip": "death",
+      "pose": 4,
+      "bounds": [
+        30,
+        55,
+        100,
+        107
+      ]
+    },
+    {
+      "x": 576,
+      "y": 756,
+      "hand": [
+        58,
+        63
+      ],
+      "flaskAngle": -40,
+      "visibility": 1,
+      "clip": "death",
+      "pose": 5,
+      "bounds": [
+        29,
+        58,
+        98,
+        107
+      ]
+    }
+  ],
+  "cols": 8,
+  "rows": 7
+}

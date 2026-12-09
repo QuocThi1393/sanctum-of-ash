@@ -1,6 +1,7 @@
 import { HERO_SCALE,NPC_SCALE,scaleSprite,scalePoint } from './actorScale.js';
 import { PALADIN_ATLAS } from './paladinAtlas.js';
 import { WIZARD_ATLAS } from './wizardAtlas.js';
+import { ALCHEMIST_ATLAS } from './alchemistAtlas.js';
 import { paladinPose } from './paladinLive.js';
 // Local 3x art patch, not a higher resolution world. A low-res proxy participates in the
 // existing actor/foreground order; cells touched by foreground effects keep that proxy.
@@ -16,9 +17,20 @@ function pixels(img,x,y,w,h) {
   return {w,h,ox:33,oy:75,color,light:new Uint32Array(w*h)};
 }
 function load(path,fn){const im=new Image();im.onload=()=>{try{fn(im)}catch(e){console.warn('Paladin detail unavailable',e)}};im.src=path;}
-const body=[], mageBody=[], alchBody=[], paladinNew=[], wizardNew=[];let sword=null, mageStaff=null, alchFlask=null;
+const body=[], mageBody=[], alchBody=[], paladinNew=[], wizardNew=[], alchemistNew=[];let sword=null, mageStaff=null, alchFlask=null;
 if(typeof Image!=='undefined'&&typeof document!=='undefined'){
   load('assets/sprites/alchemist_hd.png',im=>{if(im.width!==132||im.height!==72)return;for(let i=0;i<2;i++){const b=pixels(im,i*66,0,66,72);b.oy=66;alchBody.push(b);}});
+  // Alchemist .16d: original approved body atlas; preserve equipment rendering.
+  load('assets/sprites/alchemist_16d_body.png',im=>{
+    const meta=ALCHEMIST_ATLAS,[w,h]=meta.cell;
+    if(im.width!==w*meta.cols||im.height!==h*meta.rows)return;
+    const all=meta.frames.map(m=>{
+      const [l,t,r,d]=m.bounds,b=pixels(im,m.x+l,m.y+t,r-l,d-t);
+      b.ox=meta.anchor[0]-l;b.oy=meta.anchor[1]-t;scaleSprite(b,HERO_SCALE);
+      return {body:b,hand:[m.hand[0]-l,m.hand[1]-t],angle:m.flaskAngle*Math.PI/180,visibility:m.visibility};
+    });
+    alchemistNew.push(...all);
+  });
   load('assets/sprites/alchemist_flask_hd.png',im=>{if(im.width===21&&im.height===24)alchFlask=pixels(im,0,0,21,24);});
   load('assets/sprites/mage_hd.png',im=>{if(im.width!==132||im.height!==78)return;for(let i=0;i<2;i++){const b=pixels(im,i*66,0,66,78);b.oy=72;mageBody.push(b);}});
   // Wizard .16c: compact shared clips and the approved six-frame staff raise.
@@ -64,7 +76,7 @@ export class PaladinDetail {
   draw(frame,p,animIdx,weaponKey,angle){
     const isMage=p.classId==='mage', isAlch=p.classId==='alchemist', frames=isAlch?alchBody:isMage?mageBody:body;
     if(!this.base.parentElement)return false;
-    const pose=isMage?(wizardNew.length===WIZARD_ATLAS.frames.length?wizardNew[paladinPose(p)?.index]:null):(!isAlch&&paladinNew.length===55?paladinNew[paladinPose(p)?.index]:null);
+    const pose=isAlch?(alchemistNew.length===ALCHEMIST_ATLAS.frames.length?alchemistNew[paladinPose(p)?.index]:null):isMage?(wizardNew.length===WIZARD_ATLAS.frames.length?wizardNew[paladinPose(p)?.index]:null):(paladinNew.length===55?paladinNew[paladinPose(p)?.index]:null);
     if(!pose&&frames.length!==2)return false;
     const baked=isMage&&weaponKey==='staff'&&pose?.baked;
     const raw=baked|| (pose?pose.body:frames[animIdx]),scaled=scaleSprite(raw,HERO_SCALE),b=p.flip?{...scaled,ox:scaled.w-1-scaled.ox}:scaled;
