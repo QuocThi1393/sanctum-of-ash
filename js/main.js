@@ -1,3 +1,4 @@
+import {readyBeast} from "./beastTV.js";
 import {readyMephisto} from "./mephistoTV.js";
 import {readyIgnis} from "./ignisTV.js";
 import { readyMalakor } from "./malakorTV.js";
@@ -1144,7 +1145,7 @@ document.getElementById("btn-exit-to-menu").addEventListener("click", requestExi
 // Developer Test: sandboxed in-memory character, no production save writes.
 const devModal=document.getElementById("dev-modal"), devMeter=document.getElementById("dev-meter");
 let devClass="paladin",devLow=true;
-const devSkillNames={1:[[0,"Ma trận hắc ám"],["heavy","Chém mạnh · thử frame"],["thrust","Đâm lướt · thử frame"],["combo","Chém liên tục · thử frame"]],2:[["bolt","Đạn linh hồn"],[0,"Gai băng + triệu hồi"]],3:[["bolt","Cầu lửa"],["hook","Móc xích"],["pillar","Cột dung nham"],["eruption","Phun dung nham"]],4:[["bolt","Đạn linh hồn"],[0,"Sét 5 tia"],[1,"Vòng độc"],[2,"Sét + triệu hồi (cuồng nộ)"]],5:[[0,"Phun lửa đen"],[1,"Ba luồng tia"],[2,"Nhảy vồ"]]};
+const devSkillNames={1:[[0,"Ma trận hắc ám"],["heavy","Chém mạnh · thử frame"],["thrust","Đâm lướt · thử frame"],["combo","Chém liên tục · thử frame"]],2:[["bolt","Đạn linh hồn"],[0,"Gai băng + triệu hồi"]],3:[["bolt","Cầu lửa"],["hook","Móc xích"],["pillar","Cột dung nham"],["eruption","Phun dung nham"]],4:[["bolt","Đạn linh hồn"],[0,"Sét 5 tia"],[1,"Vòng độc"],[2,"Sét + triệu hồi (cuồng nộ)"]],5:[["claw","Cào xé"],["bite","Cắn xé"],["pounce","Nhảy vồ"],["breath","Phun lửa đen"]]};
 function renderDeveloper(){
   const d=game.devTest;
   document.querySelectorAll("#dev-classes button").forEach(b=>b.classList.toggle("on",b.dataset.v===devClass));
@@ -1152,14 +1153,14 @@ function renderDeveloper(){
   document.querySelectorAll("#dev-bosses button").forEach(b=>b.classList.toggle("on",Number(b.dataset.floor)===d?.floorNum));
   document.getElementById("dev-live").style.display=d?"block":"none";
   if(!d)return;
-  document.querySelectorAll("#dev-art button").forEach(b=>{b.disabled=b.dataset.v==="hd"&&d.floorNum>4;b.classList.toggle("on",b.dataset.v===(d.hd?"hd":"classic"));});
-  document.getElementById("dev-art-note").textContent=d.floorNum===1?"TV Safe: 26 frame vẽ sẵn. Ba đòn mới chỉ thử animation, chưa đổi sát thương.":d.floorNum===2?"TV Safe: 17 frame; đạn linh hồn, gai băng và triệu hồi.":d.floorNum===3?"TV Safe: 22 frame; Hook kéo + choáng 1,5s.":d.floorNum===4?"TV Safe: Mephisto 2×, 18 frame; giữ nguyên kỹ năng.":"Boss này mới có Classic; HD sẽ bổ sung sau.";
+  document.querySelectorAll("#dev-art button").forEach(b=>{b.disabled=b.dataset.v==="hd"&&d.floorNum>5;b.classList.toggle("on",b.dataset.v===(d.hd?"hd":"classic"));});
+  document.getElementById("dev-art-note").textContent=d.floorNum===1?"TV Safe: 26 frame vẽ sẵn. Ba đòn mới chỉ thử animation, chưa đổi sát thương.":d.floorNum===2?"TV Safe: 17 frame; đạn linh hồn, gai băng và triệu hồi.":d.floorNum===3?"TV Safe: 22 frame; Hook kéo + choáng 1,5s.":d.floorNum===4?"TV Safe: Mephisto 2×, 18 frame; giữ nguyên kỹ năng.":"TV Safe: 22 frame; cào, cắn, vồ và phun lửa.";
   const skills=document.getElementById("dev-skills");skills.textContent="";
   for(const [step,label] of [...devSkillNames[d.floorNum],["rage","Cuồng nộ <50% HP"]]){const b=document.createElement("button");b.textContent=label;b.dataset.step=step;b.addEventListener("click",()=>{if(game.developerSkill(step)){devModal.style.display="none";}else showToast("Boss chưa sẵn sàng. Thử lại sau.");});skills.appendChild(b);}
 }
 function openDeveloper(){if(game.state!=="menu"&&!game.devTest)return;settingsModal.style.display="none";charModal.style.display="none";devModal.style.display="block";if(game.devTest){devClass=game.devTest.classId;devLow=game.gfxLow;}renderDeveloper();}
 function launchDeveloper(floor){
-  const hd=!!game.devTest?.hd&&(floor>=1&&floor<=4);
+  const hd=!!game.devTest?.hd&&(floor>=1&&floor<=5);
   menuAlive=false;if(menuRaf){cancelAnimationFrame(menuRaf);menuRaf=0;}
   menuScreen.style.display="none";hud.style.display="block";devModal.style.display="none";
   game.keys.clear();game.mouse.down=false;game.pad.attack=false;game.pad.move={x:0,y:0};
@@ -1178,7 +1179,7 @@ setInterval(()=>{
   const d=game.devTest;if(!d)return;
   const a=d.samples, n=a.length, total=a.reduce((s,x)=>s+x.dt,0), mean=(key)=>n?a.reduce((s,x)=>s+x[key],0)/n:0;
   const sort=a.map(x=>x.dt).sort((a,b)=>a-b),p95=sort[Math.max(0,Math.ceil(n*.95)-1)]||0;
-  const label=d.hd?((d.floorNum===4?readyMephisto():d.floorNum===3?readyIgnis():d.floorNum===2?readyMalakor():vaelgorTVReady())?"TV Safe thử":"TV Safe đang tải"):"Classic";
+  const label=d.hd?((d.floorNum===5?readyBeast():d.floorNum===4?readyMephisto():d.floorNum===3?readyIgnis():d.floorNum===2?readyMalakor():vaelgorTVReady())?"TV Safe thử":"TV Safe đang tải"):"Classic";
   devMeter.textContent=`TEST · ${game.gfxLow?"LOW":"HIGH"} · ${label}\n${n? (n*1000/total).toFixed(1):"—"} FPS · ${n?mean("work").toFixed(1):"—"} ms xử lý\nP95 frame: ${n?p95.toFixed(1):"—"} ms\nHD Boss: ${n?mean("hd").toFixed(2):"—"} ms\nMẫu: ${(total/1000).toFixed(1)}s · ${n} frame\nQuái: ${game.enemies.length} · Đạn: ${game.projectiles.length}\nVFX: ${game.fx.dynamic.length} · Cảnh báo: ${game.fx.telegraphs.length}\nSTART / O: Test`;
 },1000);
 
