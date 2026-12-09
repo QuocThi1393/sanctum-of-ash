@@ -1,0 +1,107 @@
+{
+  "cellWidth": 100,
+  "cellHeight": 88,
+  "columns": 6,
+  "frameCount": 22,
+  "anchor": [
+    50,
+    70
+  ],
+  "facing": "right",
+  "weaponBaked": true,
+  "sequences": {
+    "idle": [
+      [
+        0,
+        1
+      ],
+      [
+        220,
+        220
+      ]
+    ],
+    "walk": [
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        150,
+        150,
+        150
+      ]
+    ],
+    "bolt": [
+      [
+        5,
+        6,
+        7
+      ],
+      [
+        150,
+        140,
+        180
+      ]
+    ],
+    "hook": [
+      [
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      [
+        160,
+        160,
+        200,
+        240,
+        200
+      ]
+    ],
+    "pillar": [
+      [
+        13,
+        14,
+        15
+      ],
+      [
+        170,
+        170,
+        200
+      ]
+    ],
+    "eruption": [
+      [
+        16,
+        17,
+        18
+      ],
+      [
+        160,
+        160,
+        200
+      ]
+    ],
+    "rage": [
+      [
+        19,
+        20
+      ],
+      [
+        180,
+        180
+      ]
+    ],
+    "hit": [
+      [
+        21
+      ],
+      [
+        180
+      ]
+    ]
+  },
+  "source": "Approved molten butcher art; offline composited native resolution"
+}

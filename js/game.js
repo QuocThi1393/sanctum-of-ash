@@ -1,3 +1,6 @@
+import { loadIgnis, drawIgnisLive } from "./ignisTV.js";
+import {darkenIgnisRoom} from "./ignisPalette.js";
+import {clearIgnis,ignisLocked,stepIgnis,castIgnisHook,castIgnisCone,drawIgnisCombat,ignitePose} from "./ignisCombat.js";
 import { loadMalakor, drawMalakorLive } from "./malakorTV.js";
 import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
@@ -382,7 +385,9 @@ export class Game {
 
   // opts.upper: the dungeon's Tầng Trên (entering a dungeon); opts.viaStairs: down to its Tầng Dưới, same dungeon
   loadFloor(floorNum, opts = {}) {
+    clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
+    darkenIgnisRoom(this.floor);
     CAMP_ART.game = this;
     STAIRS_ART.game = this;
     stampStairs(this.floor);
@@ -483,6 +488,7 @@ export class Game {
     // Decode and compile the approved native-resolution atlas before the boss encounter.
     if (!this.devTest && this.enemies.some(e => e.kind === "boss_vaelgor")) loadVaelgorTV();
     if ((!this.devTest || this.devTest.hd) && this.enemies.some(e => e.kind === "boss_malakor")) loadMalakor();
+    if ((!this.devTest || this.devTest.hd) && this.enemies.some(e => e.kind === "boss_ignis")) loadIgnis();
     this.centerCamera();
     music.play(floorNum === 0 ? "camp" : "dungeon");
     this.ui.onFloorChange?.(this.floor);
@@ -492,8 +498,8 @@ export class Game {
 
   startDeveloperTest(floorNum, classId, low, hd) {
     if (!this.devTest) this.meta = {hellUnlocked:false, collection:{}};
-    this.devTest = {floorNum, classId, hd:!!hd && (floorNum===1||floorNum===2), hdMs:0, samples:[], lastFrame:0};
-    if(this.devTest.hd){if(floorNum===1)loadVaelgorTV();else if(floorNum===2)loadMalakor();}
+    this.devTest = {floorNum, classId, hd:!!hd && (floorNum>=1&&floorNum<=3), hdMs:0, samples:[], lastFrame:0};
+    if(this.devTest.hd){if(floorNum===1)loadVaelgorTV();else if(floorNum===2)loadMalakor();else if(floorNum===3)loadIgnis();}
     this.setGfx(low);
     this.startClass(classId, {continueSave:false});
     const p=this.player;
@@ -514,14 +520,14 @@ export class Game {
   }
   setDeveloperHD(hd) {
     if(!this.devTest)return;
-    this.devTest.hd=!!hd && (this.devTest.floorNum===1||this.devTest.floorNum===2);
-    if(this.devTest.hd){if(this.devTest.floorNum===1)loadVaelgorTV();else loadMalakor();}
+    this.devTest.hd=!!hd && (this.devTest.floorNum>=1&&this.devTest.floorNum<=3);
+    if(this.devTest.hd){if(this.devTest.floorNum===1)loadVaelgorTV();else if(this.devTest.floorNum===2)loadMalakor();else loadIgnis();}
     this.resetDeveloperMetrics();
   }
   resetDeveloperMetrics(){if(this.devTest){this.devTest.samples.length=0;this.devTest.lastFrame=0;}}
   endDeveloperTest(){
     if(!this.devTest)return;
-    this.devTest=null;this.meta=Game.loadMeta();
+    clearIgnis(this);this.devTest=null;this.meta=Game.loadMeta();
     if(this.vaelgorDetail){this.vaelgorDetail.reset();if(this.vaelgorDetail.overlay)this.vaelgorDetail.overlay.style.display="none";}
   }
   developerSkill(step){
@@ -535,6 +541,11 @@ export class Game {
     }
     if(e.kind==="boss_malakor" && step==="bolt"){
       e.dormant=false;e.alerted=true;e.flip=this.player.x<e.x;e.cdTimer=e.cd;this.fireEnemyProjectile(e);return true;
+    }
+    if(e.kind==="boss_ignis" && ["bolt","hook","pillar","eruption"].includes(step)){
+      if(this.ignisHook||ignisLocked(this))return false;
+      this.setDeveloperHD(true);e.dormant=false;e.alerted=true;e.flip=this.player.x<e.x;e.bossSkillCd=5;e.cdTimer=e.cd;
+      if(step==="bolt")this.fireEnemyProjectile(e);else this.triggerBossSkill(e,step);return true;
     }
     if(step==="rage"){if(!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}return true;}
     if(e.kind==="boss_meshifto"&&Number(step)===2&&!e.enraged){e.hp=Math.min(e.hp,Math.floor(e.maxHp*.49));this.enrageBoss(e);}
@@ -628,7 +639,7 @@ export class Game {
     }
 
     // Movement
-    if (p.dashT > 0) {
+    if (ignisLocked(this)) { p.dashT=0; } else if (p.dashT > 0) {
       p.dashT -= dt;
       this.tryMovePlayer(p.dashVx * dt, p.dashVy * dt);
     } else {
@@ -687,6 +698,7 @@ export class Game {
     this.updateProjectiles(dt);
     this.updateHazards(dt);
     this.updatePendingStrikes(dt);
+    stepIgnis(this,dt);
     this.updateEnemies(dt);
     this.fx.update(dt, this.camX, this.camY);
     this.vfx.update(dt);
@@ -781,7 +793,7 @@ export class Game {
   }
 
   useSkill(slot) {
-    if (this.state !== "playing") return;
+    if (this.state !== "playing" || ignisLocked(this)) return;
     const p = this.player;
     const sk = p.cls.skills[slot];
     if (!sk || p.cooldowns[slot] > 0) return;
@@ -1066,6 +1078,7 @@ export class Game {
     e.preEnrage = { atk: e.atk, spd: e.spd, cd: e.cd };
     e.enraged = true;
     if(e.kind==="boss_malakor")e.malRage=.34;
+    if(e.kind==="boss_ignis")ignitePose(e,"rage",.42);
     const k = DIFF.bossEnrage;
     e.atk = Math.round(e.atk * k);
     e.spd *= k;
@@ -1101,6 +1114,7 @@ export class Game {
   }
 
   onEnemyKilled(e) {
+    if(e.kind==="boss_ignis")clearIgnis(this);
     const p = this.player;
     p.kills++;
     this.gainExp(Math.max(1, Math.round(e.exp * DIFF.expMul)));
@@ -1295,7 +1309,7 @@ export class Game {
   }
 
   interact() {
-    if (this.state !== "playing") return;
+    if (this.state !== "playing" || ignisLocked(this)) return;
     const p = this.player;
 
     // 1. Gear pickup first
@@ -1403,7 +1417,7 @@ export class Game {
   }
 
   returnToCamp() {
-    if (this.state !== "playing" || this.floor.floorNum === 0) return;
+    if (this.state !== "playing" || this.floor.floorNum === 0 || ignisLocked(this)) return;
     sfx.blink();
     this.loadFloor(0);
     this.ui.toast?.("Dịch chuyển về Doanh Trại Lửa Trại (HP/MP sẽ hồi phục quanh lửa).");
@@ -1442,6 +1456,7 @@ export class Game {
         const p = this.player;
         if (Math.hypot(p.x - pr.x, (p.y - 8) - pr.y) <= pr.r + 6) {
           this.damagePlayer(pr.dmg);
+          if(pr.ignisBolt)this.fx.spawn(FX_LIB.smallExplosion,{x:pr.x,y:pr.y+6,light:.65},.8);
           remove = true;
         }
       }
@@ -1481,7 +1496,9 @@ export class Game {
   updatePendingStrikes(dt) {
     for (let i = this.pendingStrikes.length - 1; i >= 0; i--) {
       const st = this.pendingStrikes[i];
+      if(st.ignisPillar && (!this.enemies.includes(st.owner)||st.owner.dormant||st.owner.hp<=0)){this.pendingStrikes.splice(i,1);continue;}
       st.t -= dt;
+      if(st.ignisPillar && !st.fxStarted && st.t<=.55){st.fxStarted=true;this.fx.spawn(FX_LIB.flamePillar,{x:st.x,y:st.y,seed:5,light:.8,height:100},3.3);}
       if (st.t <= 0) {
         if (st.sound === "fireball") sfx.fireball();
         else if (st.sound === "lightning") sfx.lightning();
@@ -1513,6 +1530,7 @@ export class Game {
         }
         if(a.elapsed<vaelDuration(a.name))continue;e.vaelPreview=null;
       }
+      if(e.kind==="boss_ignis"){e.ignClock=(e.ignClock||0)+dt;e.ignMoving=false;if(e.ignAction){e.ignAge+=dt;if(e.ignAge>=e.ignDuration)e.ignAction=null;}}
       if(e.kind==="boss_malakor"){e.malClock=(e.malClock||0)+dt;e.malSpecial=Math.max(0,(e.malSpecial||0)-dt);e.malBolt=Math.max(0,(e.malBolt||0)-dt);e.malRage=Math.max(0,(e.malRage||0)-dt);e.malMoving=false;}
       if (e.flashT > 0) e.flashT -= dt;
       if (e.swingT > 0) e.swingT -= dt;
@@ -1580,12 +1598,15 @@ export class Game {
         continue;
       }
 
+      // Finish the hook or spell before another attack. Stun does not stack.
+      if(e.kind==="boss_ignis" && (this.ignisHook || (this.ignisStun||0)>0 || e.ignAction==="pillar" || e.ignAction==="eruption"))continue;
       // Boss special attacks
       if (e.boss) {
         e.bossSkillCd -= dt;
         if (e.bossSkillCd <= 0) {
           e.bossSkillCd = (e.hp < e.maxHp * 0.5 ? 2.8 : 4.0) * (e.ranged ? DIFF.rangedBossSkillCd : 1);
           this.triggerBossSkill(e);
+          if(e.kind==="boss_ignis")continue;
         }
       }
 
@@ -1597,6 +1618,7 @@ export class Game {
         if (this.canEnemyStand(e, e.x, e.y + vy)) e.y += vy;
         if(e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
         if(e.kind==='boss_malakor')e.malMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
+        if(e.kind==='boss_ignis')e.ignMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
       } else if (e.cdTimer <= 0) {
         e.cdTimer = e.cd * (e.freezeT > 0 ? 1.5 : 1);
         e.swingT = e.swingDur = 0.4;
@@ -1614,6 +1636,7 @@ export class Game {
   fireEnemyProjectile(e){
     const ang=Math.atan2(this.player.y-e.y,this.player.x-e.x), shot=115*(e.boss?DIFF.rangedBossShot:1);
     if(e.kind==='boss_malakor'){e.malBolt=.44;e.swingT=e.swingDur=.4;}
+    if(e.kind==='boss_ignis'){ignitePose(e,'bolt',.48);const ox=e.x+(e.flip?-1:1)*27,oy=e.y-24,a=Math.atan2(this.player.y-8-oy,this.player.x-ox);const fx=this.fx.spawn(FX_LIB.fireball,{x:ox,y:oy,angle:a,light:.75},1.5,true);this.projectiles.push({from:'enemy',x:ox,y:oy,vx:Math.cos(a)*shot,vy:Math.sin(a)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff',attachFx:fx,ignisBolt:true});return;}
     this.projectiles.push({from:'enemy',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
   }
 
@@ -1643,6 +1666,7 @@ export class Game {
 
   // The player left the boss room: the boss goes home, heals fully and waits to be talked to again
   resetBoss(e) {
+    if(e.kind==="boss_ignis"){clearIgnis(this);e.ignAction=null;e.ignStep=0;}
     if (e.enraged && e.preEnrage) Object.assign(e, e.preEnrage);
     e.enraged = false;
     e.malSpecial=e.malBolt=e.malRage=e.malClock=0;e.malMoving=false;e.malSummoned=false;
@@ -1674,7 +1698,7 @@ export class Game {
 
   // Left click on an NPC or a waiting boss talks to it instead of attacking
   tryClickInteract() {
-    if (this.state !== "playing" || !this.player) return false;
+    if (this.state !== "playing" || !this.player || ignisLocked(this)) return false;
     const p = this.player;
     const wx = this.camX + this.mouse.x, wy = this.camY + this.mouse.y;
     for (const n of this.floor.npcs || []) {
@@ -1720,7 +1744,7 @@ export class Game {
     music.play("boss");
   }
 
-  triggerBossSkill(e) {
+  triggerBossSkill(e,forcedIgnisSkill=null) {
     const p = this.player;
     const tx = p.x, ty = p.y;
     const strikeFloor = this.floor;
@@ -1823,14 +1847,13 @@ export class Game {
         e.pvy = ((ty - e.y) / d) * 330;
         this.fx.addTelegraph(tx, ty, 30, 0.38, "#9a4cff");
       }
-    } else {
-      // Ignis Demon Lord: Flame Pillar + Thunderclap
-      sfx.bossRoar();
-      this.fx.addTelegraph(tx, ty, 52, 0.9, "#ff7a22");
-      setTimeout(() => {
-        if (this.state === "playing" && this.floor === strikeFloor) this.fx.spawn(FX_LIB.flamePillar, { x: tx, y: ty }, 1.6);
-      }, 600);
-      this.pendingStrikes.push({ t: 0.9, fromEnemy: true, x: tx, y: ty, r: 52, dmg: Math.round(e.atk * 1.8 * DIFF.bossSkillMul), shake: 4, sound: "fireball" });
+    } else if(e.kind==="boss_ignis") {
+      if(this.ignisHook||ignisLocked(this))return;
+      const choice=forcedIgnisSkill||["pillar","hook","eruption"][((e.ignStep||0)%3)];
+      if(!forcedIgnisSkill)e.ignStep=(e.ignStep||0)+1;
+      if(choice==="hook"){sfx.bossRoar();castIgnisHook(this,e);}
+      else if(choice==="eruption"){sfx.fireball();castIgnisCone(this,e,Math.round(e.atk*.85*DIFF.bossSkillMul));}
+      else {ignitePose(e,"pillar",.9);sfx.bossRoar();this.fx.addTelegraph(tx,ty,52,.9,"#ff7a22");this.pendingStrikes.push({t:.9,fromEnemy:true,x:tx,y:ty,r:52,dmg:Math.round(e.atk*1.8*DIFF.bossSkillMul),shake:4,sound:"fireball",ignisPillar:true,owner:e});}
     }
   }
 
@@ -2378,7 +2401,7 @@ export class Game {
         const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
 
         const vaelStart=this.devTest&&e.boss?performance.now():0;
-        const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint)));
+        const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint)));
         if(vaelHD && this.devTest) this.devTest.hdMs+=performance.now()-vaelStart;
         if(!vaelHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
@@ -2411,8 +2434,9 @@ export class Game {
     }
 
     // Draw pixel projectiles
+    drawIgnisCombat(this,paint);
     for (const pr of this.projectiles) {
-      if (pr.attachFx) continue;
+      if (pr.attachFx && (!pr.ignisBolt || this.fx.dynamic.some(x=>x.inst===pr.attachFx))) continue;
       const col = hex(pr.color);
       const core = hex(pr.core);
       paint.rect(pr.x - 2, pr.y - 2, 4, 4, col);
