@@ -1,3 +1,4 @@
+import { resetPaladin,stepPaladin,paladinAction,paladinPose } from "./paladinLive.js";
 import { drawGroundLoot } from "./groundLoot.js";
 import {loadBeast,readyBeast,drawBeastLive,drawBeast} from "./beastTV.js";
 import {darkenBeastRoom} from "./beastPalette.js";
@@ -417,6 +418,7 @@ export class Game {
 
     this.player.x = this.floor.spawn.x;
     this.player.y = this.floor.spawn.y;
+    resetPaladin(this.player);
 
     // Populate ambient pixelfx
     if (this.floor.campfire) {
@@ -598,6 +600,10 @@ export class Game {
       this.perf.frames++;
       if(this.devTest && document.visibilityState!=="hidden") { const d=this.devTest; if(d.lastFrame){d.samples.push({dt:rawDt*1000,work:performance.now()-t0,hd:d.hdMs});if(d.samples.length>600)d.samples.shift();} d.lastFrame=now; } else if(this.devTest) this.devTest.lastFrame=0;
     }
+    if(this.state==="dead" && this.player?.classId==="paladin"){
+      const pose=paladinPose(this.player);
+      if(pose?.state==="death" && pose.elapsed<720){stepPaladin(this.player,dt);this.render();}
+    }
     if (this.running) requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -652,6 +658,7 @@ export class Game {
     }
 
     // Movement
+    const animX=p.x,animY=p.y;
     if (ignisLocked(this)) { p.dashT=0; } else if (p.dashT > 0) {
       p.dashT -= dt;
       this.tryMovePlayer(p.dashVx * dt, p.dashVy * dt);
@@ -677,6 +684,8 @@ export class Game {
         if (mx !== 0) p.flip = mx < 0;
       }
     }
+
+    stepPaladin(p,dt,p.x-animX,p.y-animY,stats.spd,ignisLocked(this));
 
     // Update mouse world position & continuous basic attack when holding LMB or J
     this.mouse.worldX = this.camX + this.mouse.x;
@@ -831,6 +840,7 @@ export class Game {
     p.stillT = 0;
     if (slot === "dash" && this.hasUq("nemean")) p.nemeanT = 3;
     if (slot !== "dash") p.swingT = 0.28;
+    paladinAction(p,slot);
 
     const stats = this.getDerivedStats();
     if (slot === "basic" && stats.uq.has("mjolnir") && Math.random() < 0.15) this.mjolnirStrike(Math.round(stats.atk * 1.2));
@@ -1875,6 +1885,7 @@ export class Game {
     }
     p.hp -= dmg;
     p.flashT = 0.14;
+    paladinAction(p,"hit");
     p.invulnT = 0.25;
     sfx.hurt();
     this.addShake(0.15, 2);
@@ -1896,6 +1907,7 @@ export class Game {
       } else {
         p.hp = 0;
         this.state = "dead";
+        paladinAction(p,"death");
         this.pushHud(true);
         this.ui.onDeath?.();
       }
@@ -2306,7 +2318,7 @@ export class Game {
           (this.pad.active && (this.pad.move.x || this.pad.move.y))) && p.dashT <= 0;
         const animIdx = moving ? ((p.walkPhase * 0.6) | 0) & 1 : (nowTick & 1);
         // Ground shadow
-        paint.rect(p.x - 7, p.y - 1, 14, 2, hex("#08060c"), 0.72);
+        paint.rect(p.x - 8, p.y - 1, 16, 2, hex("#08060c"), 0.72);
         // The detailed Paladin keeps the existing hitbox and animation selection.
         const rig = HERO_RIG[p.classId];
         const swingT = p.swingT > 0 ? 1 - p.swingT / 0.28 : 1;
@@ -2425,7 +2437,7 @@ export class Game {
     }
     const spr = NPC_SPRITES[n.id];
     const animIdx = ((performance.now() / 420) | 0) & 1;
-    paint.rect(n.x - 7, n.y - 1, 14, 2, hex("#08060c"), 0.72);
+    paint.rect(n.x - 8, n.y - 1, 16, 2, hex("#08060c"), 0.72);
     const detailed = this.npcDetails[n.id]?.drawStatic(frame,n) || false;
     if (!detailed) drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
     const mk = this.npcMarker(n.id);
