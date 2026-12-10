@@ -1,3 +1,4 @@
+import { FROST_HEIGHT,frostTick,drawFrost,resetFrostDeaths,addFrostDeath,stepFrostDeaths,drawFrostDeaths,frostLocked,clearFrostFreeze,applyFrostFreeze,stepFrostFreeze,drawFrostFreeze,drawFrostRay } from "./frostTV.js";
 import { GHOUL_HEIGHT,ghoulTick,ghoulMoved,drawGhoul,resetGhoulDeaths,addGhoulDeath,stepGhoulDeaths,drawGhoulDeaths } from "./ghoulTV.js";
 import { CULTIST_HEIGHT,cultistTick,cultistMoved,drawCultist,resetCultistDeaths,addCultistDeath,stepCultistDeaths,drawCultistDeaths } from "./cultistTV.js";
 import { SKELETON_HEIGHT,skeletonTick,skeletonMoved,drawSkeleton,resetSkeletonDeaths,addSkeletonDeath,stepSkeletonDeaths,drawSkeletonDeaths } from "./skeletonTV.js";
@@ -398,6 +399,8 @@ export class Game {
     resetSkeletonDeaths(this);
     resetCultistDeaths(this);
     resetGhoulDeaths(this);
+    resetFrostDeaths(this);
+    clearFrostFreeze(this);
     clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
     darkenIgnisRoom(this.floor);
@@ -665,7 +668,7 @@ export class Game {
 
     // Movement
     const animX=p.x,animY=p.y;
-    if (ignisLocked(this)) { p.dashT=0; } else if (p.dashT > 0) {
+    if (ignisLocked(this) || frostLocked(this)) { p.dashT=0; } else if (p.dashT > 0) {
       p.dashT -= dt;
       this.tryMovePlayer(p.dashVx * dt, p.dashVy * dt);
     } else {
@@ -691,7 +694,7 @@ export class Game {
       }
     }
 
-    stepPaladin(p,dt,p.x-animX,p.y-animY,stats.spd,ignisLocked(this));
+    stepPaladin(p,dt,p.x-animX,p.y-animY,stats.spd,ignisLocked(this)||frostLocked(this));
 
     // Update mouse world position & continuous basic attack when holding LMB or J
     this.mouse.worldX = this.camX + this.mouse.x;
@@ -723,6 +726,7 @@ export class Game {
 
     // Auto-collect nearby gold & potions
     this.updateDrops(dt);
+    stepFrostFreeze(this,dt);
     this.updateProjectiles(dt);
     this.updateHazards(dt);
     this.updatePendingStrikes(dt);
@@ -823,7 +827,7 @@ export class Game {
   }
 
   useSkill(slot) {
-    if (this.state !== "playing" || ignisLocked(this)) return;
+    if (this.state !== "playing" || ignisLocked(this) || frostLocked(this)) return;
     const p = this.player;
     const sk = p.cls.skills[slot];
     if (!sk || p.cooldowns[slot] > 0) return;
@@ -1150,6 +1154,7 @@ export class Game {
     addSkeletonDeath(this,e);
     addCultistDeath(this,e);
     addGhoulDeath(this,e);
+    addFrostDeath(this,e);
     if(e.kind==="boss_ignis")clearIgnis(this);
     if(e.kind==="boss_beast"){resetBeast(this,e);if((!this.devTest||this.devTest.hd)&&readyBeast())this.beastDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};}
     if(e.kind==="boss_meshifto"&&(!this.devTest||this.devTest.hd)&&readyMephisto())this.mephDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};
@@ -1347,7 +1352,7 @@ export class Game {
   }
 
   interact() {
-    if (this.state !== "playing" || ignisLocked(this)) return;
+    if (this.state !== "playing" || ignisLocked(this) || frostLocked(this)) return;
     const p = this.player;
 
     // 1. Gear pickup first
@@ -1455,7 +1460,7 @@ export class Game {
   }
 
   returnToCamp() {
-    if (this.state !== "playing" || this.floor.floorNum === 0 || ignisLocked(this)) return;
+    if (this.state !== "playing" || this.floor.floorNum === 0 || ignisLocked(this) || frostLocked(this)) return;
     sfx.blink();
     this.loadFloor(0);
     this.ui.toast?.("Dịch chuyển về Doanh Trại Lửa Trại (HP/MP sẽ hồi phục quanh lửa).");
@@ -1493,7 +1498,7 @@ export class Game {
       } else if (!remove && pr.from === "enemy") {
         const p = this.player;
         if (Math.hypot(p.x - pr.x, (p.y - 8) - pr.y) <= pr.r + 6) {
-          this.damagePlayer(pr.dmg);
+          this.damagePlayer(pr.dmg,pr.frostRay===true);
           if(pr.mephArt&&(!this.devTest||this.devTest.hd))this.fx.spawn(FX_LIB.zapHit,{x:pr.x,y:pr.y,light:.6},.4);
           if(pr.ignisBolt)this.fx.spawn(FX_LIB.smallExplosion,{x:pr.x,y:pr.y+6,light:.65},.8);
           remove = true;
@@ -1558,12 +1563,14 @@ export class Game {
     stepSkeletonDeaths(this,dt);
     stepCultistDeaths(this,dt);
     stepGhoulDeaths(this,dt);
+    stepFrostDeaths(this,dt);
     const p = this.player;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       skeletonTick(e,dt);
       cultistTick(e,dt);
       ghoulTick(e,dt);
+      frostTick(e,dt);
       if(e.vaelPreview && this.devTest){
         const a=e.vaelPreview,prev=a.elapsed;a.elapsed+=dt;
         // Preview-only dash: move the actual actor with collision checks, no damage.
@@ -1691,7 +1698,7 @@ export class Game {
     if(e.kind==='boss_malakor'){e.malBolt=.44;e.swingT=e.swingDur=.4;}
     if(e.kind==='boss_ignis'){ignitePose(e,'bolt',.48);const ox=e.x+(e.flip?-1:1)*27,oy=e.y-24,a=Math.atan2(this.player.y-8-oy,this.player.x-ox);const fx=this.fx.spawn(FX_LIB.fireball,{x:ox,y:oy,angle:a,light:.75},1.5,true);this.projectiles.push({from:'enemy',x:ox,y:oy,vx:Math.cos(a)*shot,vy:Math.sin(a)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff',attachFx:fx,ignisBolt:true});return;}
     if(e.kind==='boss_meshifto')mephPose(e,'bolt',.46);
-    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
+    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',frostRay:e.kind==='frost_imp',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
   }
 
   // Walkable, and for a boss also inside its own room
@@ -1754,7 +1761,7 @@ export class Game {
 
   // Left click on an NPC or a waiting boss talks to it instead of attacking
   tryClickInteract() {
-    if (this.state !== "playing" || !this.player || ignisLocked(this)) return false;
+    if (this.state !== "playing" || !this.player || ignisLocked(this) || frostLocked(this)) return false;
     const p = this.player;
     const wx = this.camX + this.mouse.x, wy = this.camY + this.mouse.y;
     for (const n of this.floor.npcs || []) {
@@ -1877,7 +1884,7 @@ export class Game {
     }
   }
 
-  damagePlayer(rawDmg) {
+  damagePlayer(rawDmg, frostHit=false) {
     if (this.devTest) return;
     const p = this.player;
     if (p.invulnT > 0 || this.state !== "playing") return;
@@ -1927,11 +1934,13 @@ export class Game {
       } else {
         p.hp = 0;
         this.state = "dead";
+        clearFrostFreeze(this);
         paladinAction(p,"death");
         this.pushHud(true);
         this.ui.onDeath?.();
       }
     }
+    if(frostHit && applyFrostFreeze(this))this.fx.addText(p.x,p.y-34,"ĐÓNG BĂNG 0,5s","#93e8ff",true);
   }
 
   reviveAtCamp() {
@@ -2312,6 +2321,7 @@ export class Game {
     drawSkeletonDeaths(this,frame);
     drawCultistDeaths(this,frame);
     drawGhoulDeaths(this,frame);
+    drawFrostDeaths(this,frame);
     // .16a: native compact ground icons, no changes to drop/pickup gameplay.
     drawGroundLoot(frame, paint, this.drops, this.gfxLow, DROP_ICONS, PROP_SPRITES,
       RARITIES, drawCompiledSprite, hex);
@@ -2368,7 +2378,8 @@ export class Game {
         const skeletonNew=e.kind==='skeleton'&&(!this.devTest||this.devTest.hd);
         const cultistNew=e.kind==='cultist'&&(!this.devTest||this.devTest.hd);
         const ghoulNew=e.kind==='ghoul'&&(!this.devTest||this.devTest.hd);
-        const sprH = skeletonNew ? SKELETON_HEIGHT : cultistNew ? CULTIST_HEIGHT : ghoulNew ? GHOUL_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
+        const frostNew=e.kind==='frost_imp'&&(!this.devTest||this.devTest.hd);
+        const sprH = skeletonNew ? SKELETON_HEIGHT : cultistNew ? CULTIST_HEIGHT : ghoulNew ? GHOUL_HEIGHT : frostNew ? FROST_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
         const eAnim = (((performance.now() / (e.boss ? 360 : 280)) + e.x) | 0) & 1;
         paint.rect(e.x - (e.boss ? 14 : 7), e.y - 1, e.boss ? 28 : 14, 2, hex("#08060c"), 0.78);
         let tint = 0;
@@ -2388,7 +2399,7 @@ export class Game {
 
         // Flying monsters hover above their shadow
         const rig = MONSTER_RIG[e.sprite] || {};
-        const fly = rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0;
+        const fly = frostNew ? 6 : (rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0);
 
         const vaelStart=this.devTest&&e.boss?performance.now():0;
         const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint))||(e.kind==='boss_meshifto'&&drawMephistoLive(frame,e,tint))||(e.kind==='boss_beast'&&drawBeastLive(frame,e,tint)));
@@ -2396,14 +2407,15 @@ export class Game {
         const skeletonHD=skeletonNew&&drawSkeleton(frame,e,tint);
         const cultistHD=cultistNew&&drawCultist(frame,e,tint);
         const ghoulHD=ghoulNew&&drawGhoul(frame,e,tint);
-        if(!vaelHD&&!skeletonHD&&!cultistHD&&!ghoulHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
+        const frostHD=frostNew&&drawFrost(frame,e,tint);
+        if(!vaelHD&&!skeletonHD&&!cultistHD&&!ghoulHD&&!frostHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
           flash: e.flashT > 0,
           tint,
           animIdx: eAnim,
         });
 
-        if (!vaelHD && !skeletonHD && !cultistHD && !ghoulHD && rig.weapon) {
+        if (!vaelHD && !skeletonHD && !cultistHD && !ghoulHD && !frostHD && rig.weapon) {
           const st = e.swingT > 0 ? 1 - e.swingT / (e.swingDur || 0.4) : 1;
           let ang = rig.ang || 0;
           if (rig.swing === "melee") ang += swingAngle(st);
@@ -2427,9 +2439,11 @@ export class Game {
     }
 
     // Draw pixel projectiles
+    drawFrostFreeze(this,paint,hex);
     drawIgnisCombat(this,paint);
     for (const pr of this.projectiles) {
       if (pr.attachFx && (!pr.ignisBolt || this.fx.dynamic.some(x=>x.inst===pr.attachFx))) continue;
+      if(pr.frostRay){drawFrostRay(paint,pr,hex);continue;}
       const col = hex(pr.color);
       const core = hex(pr.core);
       if(pr.mephArt&&(!this.devTest||this.devTest.hd)){const d=Math.hypot(pr.vx,pr.vy)||1,ux=pr.vx/d,uy=pr.vy/d;for(let j=0;j<4;j++){const x=pr.x-ux*j*3,y=pr.y-uy*j*3,z=j%2?2:-2;paint.line(x,y,x-ux*3-uy*z,y-uy*3+ux*z,col,1-j*.17);}}
