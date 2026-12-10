@@ -64,4 +64,4 @@ export function drawHellknightDeaths(game,frame){
 }
 
 // Monsters previously had no defense stat. Hellknight alone absorbs 25% of incoming damage.
-export function hellknightDamageMul(e){return e.kind==='hellknight'?.75:1;}
+export function hellknightDamageMul(e){return e.kind==='hellknight'?.8:1;}

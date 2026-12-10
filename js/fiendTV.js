@@ -55,10 +55,10 @@ export function drawFiendDeaths(game,frame){
 }
 
 // Double the ordinary projectile width and collision radius; no extra damage-over-time.
-export const FIEND_PROJECTILE_RADIUS=8;
+export const FIEND_PROJECTILE_RADIUS=12;
 export function drawFiendProjectile(paint,pr,hex){
   const x=pr.x,y=pr.y;
-  paint.rect(x-4,y-4,8,8,hex('#7940ea'));
-  paint.rect(x-3,y-3,6,6,hex('#177ce9'));
-  paint.rect(x-2,y-2,4,4,hex('#baf7ff'));
+  paint.rect(x-6,y-6,12,12,hex('#7940ea'));
+  paint.rect(x-4,y-4,8,8,hex('#177ce9'));
+  paint.rect(x-3,y-3,6,6,hex('#baf7ff'));
 }

@@ -82,8 +82,9 @@ export function drawFrostFreeze(game,paint,hex){
 }
 export function drawFrostRay(paint,pr,hex){
   const speed=Math.hypot(pr.vx,pr.vy)||1,ux=pr.vx/speed,uy=pr.vy/speed;
-  const len=Math.min(12,Math.max(0,(1.5-pr.life)*speed));
+  const len=Math.min(12,Math.max(0,(2-pr.life)*speed));
   paint.line(pr.x-ux*len,pr.y-uy*len,pr.x,pr.y,hex('#62dcff'),.9);
   paint.line(pr.x-ux*len*.65,pr.y-uy*len*.65,pr.x,pr.y,hex('#e0fbff'),1);
-  paint.rect(pr.x-1,pr.y-1,3,3,hex('#b5f4ff'),.9);
+  paint.rect(pr.x-4,pr.y-4,8,8,hex('#62dcff'),.85);
+  paint.rect(pr.x-2,pr.y-2,4,4,hex('#b5f4ff'),.95);
 }

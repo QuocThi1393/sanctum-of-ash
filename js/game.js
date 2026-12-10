@@ -1,5 +1,6 @@
+import { DEFENSE,rageStats,enemyDamageMul,shotStats,canShoot,clearShot,clearControl,slowMultiplier,stunned,applySlow,applyStun,stepControl,stepCharge } from "./combatBalance.js";
 import { FIEND_HEIGHT,fiendTick,drawFiend,resetFiendDeaths,addFiendDeath,stepFiendDeaths,drawFiendDeaths,FIEND_PROJECTILE_RADIUS,drawFiendProjectile } from "./fiendTV.js";
-import { HELLKNIGHT_HEIGHT,hellknightTick,hellknightMoved,drawHellknight,resetHellknightDeaths,addHellknightDeath,stepHellknightDeaths,drawHellknightDeaths,hellknightDamageMul } from "./hellknightTV.js";
+import { HELLKNIGHT_HEIGHT,hellknightTick,hellknightMoved,drawHellknight,resetHellknightDeaths,addHellknightDeath,stepHellknightDeaths,drawHellknightDeaths } from "./hellknightTV.js";
 import { FROST_HEIGHT,frostTick,drawFrost,resetFrostDeaths,addFrostDeath,stepFrostDeaths,drawFrostDeaths,frostLocked,clearFrostFreeze,applyFrostFreeze,stepFrostFreeze,drawFrostFreeze,drawFrostRay } from "./frostTV.js";
 import { GHOUL_HEIGHT,ghoulTick,ghoulMoved,drawGhoul,resetGhoulDeaths,addGhoulDeath,stepGhoulDeaths,drawGhoulDeaths } from "./ghoulTV.js";
 import { CULTIST_HEIGHT,cultistTick,cultistMoved,drawCultist,resetCultistDeaths,addCultistDeath,stepCultistDeaths,drawCultistDeaths } from "./cultistTV.js";
@@ -157,19 +158,19 @@ const SAVE_PREFIX = "soa_save_";
 const META_KEY = "soa_meta";
 
 const MONSTER_DEFS = {
-  skeleton: { name: "Chiến Binh Xương", hp: 46, atk: 9, spd: 38, range: 18, cd: 1.1, exp: 18, sprite: "skeleton", ranged: false },
-  cultist:  { name: "Tín Đồ Hắc Ám",    hp: 38, atk: 11, spd: 32, range: 115, cd: 1.75, exp: 22, sprite: "cultist", ranged: true, projCol: "#c84bff" },
-  ghoul:    { name: "Ma Xác Độc",        hp: 54, atk: 10, spd: 46, range: 17, cd: 0.95, exp: 20, sprite: "ghoul", ranged: false },
-  frost_imp:{ name: "Quỷ Băng",          hp: 44, atk: 12, spd: 42, range: 105, cd: 1.55, exp: 25, sprite: "frost_imp", ranged: true, projCol: "#62dcff" },
+  skeleton: { name: "Chiến Binh Xương", hp: 58, atk: 12, spd: 38, range: 18, cd: 1.1, exp: 19, sprite: "skeleton", ranged: false },
+  cultist:  { name: "Tín Đồ Hắc Ám",    hp: 30, atk: 22, spd: 32, range: 220, cd: 1.75, exp: 24, sprite: "cultist", ranged: true, projCol: "#c84bff" },
+  ghoul:    { name: "Ma Xác Độc",        hp: 77, atk: 11, spd: 35, range: 12, cd: 0.95, exp: 20, sprite: "ghoul", ranged: false },
+  frost_imp:{ name: "Quỷ Băng",          hp: 39, atk: 18, spd: 55, range: 250, cd: 1.3, exp: 38, sprite: "frost_imp", ranged: true, projCol: "#62dcff" },
 
-  boss_vaelgor: { name: "Lord Vaelgor — Kỵ Sĩ Tử Thần", hp: 5500, atk: 19, spd: 46, range: 26, cd: 1.25, exp: 240, sprite: "boss_vaelgor", boss: true },
-  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 5400, atk: 17, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true, ranged: true, projCol: "#7fe0ff" },
-  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 5600, atk: 15, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true, ranged: true, projCol: "#ff8a2e" },
+  boss_vaelgor: { name: "Lord Vaelgor — Kỵ Sĩ Tử Thần", hp: 4200, atk: 36, spd: 40, range: 36, cd: 1.25, exp: 440, sprite: "boss_vaelgor", boss: true },
+  boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 3600, atk: 47, spd: 36, range: 250, cd: 1.4, exp: 580, sprite: "boss_malakor", boss: true, ranged: true, projCol: "#7fe0ff" },
+  boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 6600, atk: 35, spd: 35, range: 130, cd: 1.5, exp: 800, sprite: "boss_ignis", boss: true, ranged: true, projCol: "#ff8a2e" },
 
-  hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 100, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
-  fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 20, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
-  boss_meshifto: { name: "Chúa Quỷ Mephisto", hp: 6700, atk: 17, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
-  boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 6800, atk: 16, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
+  hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 120, atk: 24, spd: 30, range: 15, cd: 1.7, exp: 44, sprite: "hellknight", ranged: false },
+  fiend:        { name: "Ác Ma Lửa",        hp: 35, atk: 40, spd: 46, range: 300, cd: 1, exp: 49, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
+  boss_meshifto: { name: "Chúa Quỷ Mephisto", hp: 5700, atk: 32, spd: 40, range: 120, cd: 1.3, exp: 1100, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
+  boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 4500, atk: 38, spd: 40, range: 38, cd: 1.1, exp: 1900, sprite: "boss_beast", boss: true },
 };
 
 export class Game {
@@ -405,6 +406,7 @@ export class Game {
     resetHellknightDeaths(this);
     resetFiendDeaths(this);
     clearFrostFreeze(this);
+    clearControl(this);
     clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
     darkenIgnisRoom(this.floor);
@@ -478,6 +480,7 @@ export class Game {
         homeY: sp.y,
         hp,
         maxHp: hp,
+        damageReductionPct: DEFENSE[sp.kind]||0,
         atk: Math.round(def.atk * fScale * (sp.elite ? DIFF.eliteAtk : 1) * atkMul),
         spd: def.spd * (sp.elite ? 1.12 : 1) * spdMul,
         range: def.range,
@@ -629,6 +632,7 @@ export class Game {
 
     const p = this.player;
     const stats = this.getDerivedStats();
+    stepControl(this,dt);
 
     // Timers & passive regen
     for (const k of Object.keys(p.cooldowns)) {
@@ -672,7 +676,7 @@ export class Game {
 
     // Movement
     const animX=p.x,animY=p.y;
-    if (ignisLocked(this) || frostLocked(this)) { p.dashT=0; } else if (p.dashT > 0) {
+    if (ignisLocked(this) || frostLocked(this) || stunned(this)) { p.dashT=0; } else if (p.dashT > 0) {
       p.dashT -= dt;
       this.tryMovePlayer(p.dashVx * dt, p.dashVy * dt);
     } else {
@@ -692,13 +696,13 @@ export class Game {
         const len = Math.hypot(mx, my);
         mx /= len;
         my /= len;
-        this.tryMovePlayer(mx * stats.spd * analog * dt, my * stats.spd * analog * dt);
+        this.tryMovePlayer(mx * stats.spd * slowMultiplier(this) * analog * dt, my * stats.spd * slowMultiplier(this) * analog * dt);
         p.walkPhase += dt * 11;
         if (mx !== 0) p.flip = mx < 0;
       }
     }
 
-    stepPaladin(p,dt,p.x-animX,p.y-animY,stats.spd,ignisLocked(this)||frostLocked(this));
+    stepPaladin(p,dt,p.x-animX,p.y-animY,stats.spd,ignisLocked(this)||frostLocked(this)||stunned(this));
 
     // Update mouse world position & continuous basic attack when holding LMB or J
     this.mouse.worldX = this.camX + this.mouse.x;
@@ -831,7 +835,7 @@ export class Game {
   }
 
   useSkill(slot) {
-    if (this.state !== "playing" || ignisLocked(this) || frostLocked(this)) return;
+    if (this.state !== "playing" || ignisLocked(this) || frostLocked(this) || stunned(this)) return;
     const p = this.player;
     const sk = p.cls.skills[slot];
     if (!sk || p.cooldowns[slot] > 0) return;
@@ -1069,7 +1073,7 @@ export class Game {
     let mul = isCrit ? (stats.uq.has("apollo") ? 2.5 : 1.75) : 1; // The Apollo's arrow
     if (stats.uq.has("excalibur") && (e.boss || e.elite)) mul *= 1.3;
     if (p.nemeanT > 0) mul *= 1.3; // The Nemean Lion Pelt, after a dash
-    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * mul * hellknightDamageMul(e)));
+    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * mul * enemyDamageMul(e)));
     e.hp -= dmg;
     e.flashT = 0.1;
     e.alerted = true;
@@ -1114,16 +1118,19 @@ export class Game {
 
   // Bosses below 50% HP: damage, move speed and attack speed ×1,3
   enrageBoss(e) {
-    e.preEnrage = { atk: e.atk, spd: e.spd, cd: e.cd };
+    e.preEnrage = { atk:e.atk,spd:e.spd,cd:e.cd,damageReductionPct:e.damageReductionPct??DEFENSE[e.kind]??0 };
     e.enraged = true;
     if(e.kind==="boss_malakor")e.malRage=.34;
     if(e.kind==="boss_ignis")ignitePose(e,"rage",.42);
     if(e.kind==="boss_meshifto")mephPose(e,"rage",.42);
     if(e.kind==="boss_beast"&&!e.beastAction)beastPose(e,"rage");
     const k = DIFF.bossEnrage;
-    e.atk = Math.round(e.atk * k);
-    e.spd *= k;
-    e.cd /= k;
+    const def=MONSTER_DEFS[e.kind],hell=this.difficulty==="hell";
+    const fScale=1+(Math.max(1,this.floor.floorNum)-1)*.42;
+    const atkScale=fScale*DIFF.bossMul*(hell?DIFF.hellBossAtk:1)*(e.kind==="boss_beast"?1:DIFF.bossAtkUp);
+    const spdScale=DIFF.bossMul*(hell?DIFF.hellBossSpd:1)*(def.ranged?1:DIFF.meleeBossSpd);
+    const cdDiv=DIFF.bossAtkSpd*(hell?DIFF.hellBossSpd:1);
+    Object.assign(e,rageStats(e,k,atkScale,spdScale,cdDiv));
     sfx.bossRoar();
     this.addShake(0.4, 3);
     this.fx.addText(e.x, e.y - 40, "NỔI ĐIÊN!", "#ff3b4a", true);
@@ -1358,7 +1365,7 @@ export class Game {
   }
 
   interact() {
-    if (this.state !== "playing" || ignisLocked(this) || frostLocked(this)) return;
+    if (this.state !== "playing" || ignisLocked(this) || frostLocked(this) || stunned(this)) return;
     const p = this.player;
 
     // 1. Gear pickup first
@@ -1466,7 +1473,7 @@ export class Game {
   }
 
   returnToCamp() {
-    if (this.state !== "playing" || this.floor.floorNum === 0 || ignisLocked(this) || frostLocked(this)) return;
+    if (this.state !== "playing" || this.floor.floorNum === 0 || ignisLocked(this) || frostLocked(this) || stunned(this)) return;
     sfx.blink();
     this.loadFloor(0);
     this.ui.toast?.("Dịch chuyển về Doanh Trại Lửa Trại (HP/MP sẽ hồi phục quanh lửa).");
@@ -1475,6 +1482,7 @@ export class Game {
   updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
+      const oldX=pr.x,oldY=pr.y;
       pr.life -= dt;
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
@@ -1483,7 +1491,7 @@ export class Game {
         pr.attachFx.options.y = pr.y;
       }
 
-      let remove = pr.life <= 0 || !isWalkable(this.floor, pr.x, pr.y + 6, 2);
+      let remove = pr.life <= 0 || !isWalkable(this.floor, pr.x, pr.y + 6, 2) || (pr.from==='enemy'&&!clearShot(this,oldX,oldY+6,pr.x,pr.y+6,isWalkable));
 
       if (!remove && pr.from === "player") {
         for (const e of this.enemies) {
@@ -1503,7 +1511,8 @@ export class Game {
         }
       } else if (!remove && pr.from === "enemy") {
         const p = this.player;
-        if (Math.hypot(p.x - pr.x, (p.y - 8) - pr.y) <= pr.r + 6) {
+        const dx=pr.x-oldX,dy=pr.y-oldY,t=Math.max(0,Math.min(1,((p.x-oldX)*dx+(p.y-8-oldY)*dy)/(dx*dx+dy*dy||1)));
+        if (Math.hypot(p.x-oldX-t*dx,p.y-8-oldY-t*dy) <= pr.r + 6) {
           this.damagePlayer(pr.dmg,pr.frostRay===true);
           if(pr.mephArt&&(!this.devTest||this.devTest.hd))this.fx.spawn(FX_LIB.zapHit,{x:pr.x,y:pr.y,light:.6},.4);
           if(pr.ignisBolt)this.fx.spawn(FX_LIB.smallExplosion,{x:pr.x,y:pr.y+6,light:.65},.8);
@@ -1555,7 +1564,7 @@ export class Game {
         if (st.shake) this.addShake(0.22, st.shake);
         if (st.fromEnemy) {
           if (Math.hypot(this.player.x - st.x, this.player.y - st.y) <= st.r) {
-            this.damagePlayer(st.dmg);
+            this.damagePlayer(st.dmg,false,st.stunHero?'stun':null);
           }
         } else {
           this.damageArea(st.x, st.y, st.r, st.dmg, { burn: st.burn, stun: st.stun, knock: 20 });
@@ -1630,8 +1639,9 @@ export class Game {
       }
 
       const dist = Math.hypot(p.x - e.x, p.y - e.y);
-      if (dist < (e.boss ? 210 : 175)) e.alerted = true;
-      if (!e.alerted || e.stunT > 0) continue;
+      if (dist < (e.ranged ? Math.max(e.range,e.boss?210:175) : e.boss?210:175)) e.alerted=true;
+      if(e.stunT>0){e.charge=null;continue;}
+      if (!e.alerted) continue;
 
       if (e.boss && !this.bossAnnounced && dist < 190) {
         this.bossAnnounced = true;
@@ -1646,6 +1656,7 @@ export class Game {
       if(e.kind==="ghoul")e.ghoulWindup=dist<=e.range && e.cdTimer>0 && e.cdTimer<=.12;
       if(e.kind==="hellknight")e.hellWindup=dist<=e.range && e.cdTimer>0 && e.cdTimer<=.12;
 
+      if(stepCharge(this,e,dt,dist,isWalkable,hellknightMoved,q=>this.damagePlayer(q.atk)))continue;
       if(e.kind==="boss_beast"){updateBeast(this,e,dt,DIFF.bossSkillMul);continue;}
       if (e.beamT > 0) { // Ma Khẩu gathering its beams: it stands still and does nothing else
         e.beamT -= dt;
@@ -1677,7 +1688,7 @@ export class Game {
         }
       }
 
-      if (dist > e.range) {
+      if (dist > e.range || (e.ranged && !canShoot(this,e,isWalkable))) {
         const vx = (dx / dist) * e.spd * spdMul * dt;
         const vy = (dy / dist) * e.spd * spdMul * dt;
         const oldX=e.x,oldY=e.y;
@@ -1699,21 +1710,25 @@ export class Game {
           this.fireEnemyProjectile(e);
         } else {
           this.fx.spawn(FX_LIB.hitSpark, { x: p.x, y: p.y - 8, palette: ["#4a0810", "#a6182a", "#ff4a5e", "#ffffff"] }, 0.35);
-          this.damagePlayer(e.atk);
+          this.damagePlayer(e.atk,false,e.kind==='ghoul'?'slow':null);
         }
       }
     }
   }
 
   fireEnemyProjectile(e){
-    const ang=Math.atan2(this.player.y-e.y,this.player.x-e.x), shot=115*(e.boss?DIFF.rangedBossShot:1);
+    const sh=shotStats(e,DIFF.rangedBossShot),p=this.player;
+    const ox=e.kind==='boss_ignis'?e.x+(e.flip?-1:1)*27:e.x;
+    const oy=e.kind==='boss_ignis'?e.y-24:e.y-8;
+    if(!this.devTest&&(!canShoot(this,e,isWalkable)||!clearShot(this,ox,oy+6,p.x,p.y-2,isWalkable)))return;
+    const ang=Math.atan2(p.y-8-oy,p.x-ox);
     if(e.kind==='boss_malakor'){e.malBolt=.44;e.swingT=e.swingDur=.4;}
-    if(e.kind==='boss_ignis'){ignitePose(e,'bolt',.48);const ox=e.x+(e.flip?-1:1)*27,oy=e.y-24,a=Math.atan2(this.player.y-8-oy,this.player.x-ox);const fx=this.fx.spawn(FX_LIB.fireball,{x:ox,y:oy,angle:a,light:.75},1.5,true);this.projectiles.push({from:'enemy',x:ox,y:oy,vx:Math.cos(a)*shot,vy:Math.sin(a)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff',attachFx:fx,ignisBolt:true});return;}
+    let attachFx;
+    if(e.kind==='boss_ignis'){ignitePose(e,'bolt',.48);attachFx=this.fx.spawn(FX_LIB.fireball,{x:ox,y:oy,angle:ang,light:.75},sh.life,true);}
     if(e.kind==='boss_meshifto')mephPose(e,'bolt',.46);
-    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',frostRay:e.kind==='frost_imp',fiendShot:e.kind==='fiend',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:e.kind==='fiend'?FIEND_PROJECTILE_RADIUS:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
+    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',ignisBolt:e.kind==='boss_ignis',attachFx,frostRay:e.kind==='frost_imp',fiendShot:e.kind==='fiend',x:ox,y:oy,vx:Math.cos(ang)*sh.speed,vy:Math.sin(ang)*sh.speed,r:sh.r,life:sh.life,dmg:sh.dmg,color:e.projCol,core:'#ffffff'});
   }
 
-  // Walkable, and for a boss also inside its own room
   canEnemyStand(e, x, y) {
     if (!isWalkable(this.floor, x, y, 6)) return false;
     const r = e.room;
@@ -1773,7 +1788,7 @@ export class Game {
 
   // Left click on an NPC or a waiting boss talks to it instead of attacking
   tryClickInteract() {
-    if (this.state !== "playing" || !this.player || ignisLocked(this) || frostLocked(this)) return false;
+    if (this.state !== "playing" || !this.player || ignisLocked(this) || frostLocked(this) || stunned(this)) return false;
     const p = this.player;
     const wx = this.camX + this.mouse.x, wy = this.camY + this.mouse.y;
     for (const n of this.floor.npcs || []) {
@@ -1838,43 +1853,43 @@ export class Game {
     } else if (e.kind === "boss_malakor") {
       e.malSpecial=1.1;e.malSummoned=this.enemies.length<5;
       sfx.ice();
-      this.fx.addTelegraph(tx, ty, 46, 0.85, "#48d8ff");
+      this.fx.addTelegraph(tx, ty, 80, 0.85, "#48d8ff");
       this.fx.spawn(FX_LIB.iceSpikes, { x: tx, y: ty }, 1.3);
-      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 46, dmg: Math.round(e.atk * 1.6 * DIFF.bossSkillMul), shake: 2.5, sound: "ice" });
+      this.pendingStrikes.push({ t: 0.85, fromEnemy: true, x: tx, y: ty, r: 80, stunHero:true, dmg: Math.round(e.atk * 2 * DIFF.bossSkillMul), shake: 2.5, sound: "ice" });
       if (this.enemies.length < 5) {
         this.fx.spawn(FX_LIB.poof, { x: e.x - 24, y: e.y }, 0.7);
         const def = MONSTER_DEFS.skeleton;
         this.enemies.push({
           kind: "skeleton", name: def.name, sprite: "skeleton",
-          x: e.x - 24, y: e.y, hp: 55 * DIFF.mobHp, maxHp: 55 * DIFF.mobHp, atk: 12 * DIFF.mobAtk, spd: 44, range: 18, cd: 1.1,
+          x: e.x - 24, y: e.y, hp: 55 * DIFF.mobHp, maxHp: 55 * DIFF.mobHp, atk: 20 * DIFF.mobAtk, spd: 44, range: 18, cd: 1.1,
           cdTimer: 0.4, exp: 15, ranged: false, flashT: 0, freezeT: 0, stunT: 0, burnT: 0, burnDmg: 0, poisonT: 0, poisonDmg: 0, alerted: true,
         });
       }
     } else if (e.kind === "boss_meshifto") {
       e.skillStep = (e.skillStep || 0) + 1;
-      mephPose(e,e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 40 ? "summon" : e.skillStep % 2 === 1 ? "lightning" : "poison",.52);
+      mephPose(e,e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 20 ? "summon" : e.skillStep % 2 === 1 ? "lightning" : "poison",.52);
       if (e.skillStep % 2 === 1) {
         // Lightning from the eyes: a fan of fast bolts
         sfx.lightning();
         const base = Math.atan2(ty - (e.y - 20), tx - e.x);
-        for (let i = -2; i <= 2; i++) {
-          const ang = base + i * 0.16;
+        for (let i = 0; i < 2 && (this.devTest||canShoot(this,e,isWalkable)); i++) {
+          const ang = base + (i-.5) * 0.16;
           this.projectiles.push({
             from: "enemy", mephArt:true, x: e.x, y: e.y - 20, vx: Math.cos(ang) * 210 * DIFF.rangedBossShot, vy: Math.sin(ang) * 210 * DIFF.rangedBossShot,
-            r: 4, life: 1.6, dmg: Math.round(e.atk * 0.8 * DIFF.bossSkillMul), color: "#9fdcff", core: "#ffffff",
+            r: 4, life: 1.6, dmg: Math.round(e.atk * 1.5 * DIFF.bossSkillMul), color: "#9fdcff", core: "#ffffff",
           });
         }
       } else {
         // Poison ring spreading out from the demon
         sfx.bubbles();
         this.vfx.play("venom_pool", e.x, e.y);
-        this.fx.addTelegraph(e.x, e.y, 96, 0.8, "#5cff3a");
-        this.pendingStrikes.push({ t: 0.8, fromEnemy: true, x: e.x, y: e.y, r: 96, dmg: Math.round(e.atk * 1.4 * DIFF.bossSkillMul), shake: 2.5 });
+        this.fx.addTelegraph(e.x, e.y, 100, 0.8, "#5cff3a");
+        this.pendingStrikes.push({ t: 0.8, fromEnemy: true, x: e.x, y: e.y, r: 100, dmg: Math.round(e.atk * 2.1 * DIFF.bossSkillMul), shake: 2.5 });
       }
       // Below 50% HP: calls two Hellknights every third cast
-      if (e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 40) {
+      if (e.enraged && e.skillStep % 3 === 0 && this.enemies.length < 20) {
         const def = MONSTER_DEFS.hellknight;
-        for (const dx of [-30, 30]) {
+        for (const dx of [-30,0,30].slice(0,Math.max(0,20-this.enemies.length))) {
           this.fx.spawn(FX_LIB.poof, { x: e.x + dx, y: e.y + 10 }, 0.7);
           this.enemies.push({
             kind: "hellknight", name: def.name, sprite: "hellknight", x: e.x + dx, y: e.y + 10,
@@ -1890,13 +1905,13 @@ export class Game {
       if(this.ignisHook||ignisLocked(this))return;
       const choice=forcedIgnisSkill||["pillar","hook","eruption"][((e.ignStep||0)%3)];
       if(!forcedIgnisSkill)e.ignStep=(e.ignStep||0)+1;
-      if(choice==="hook"){sfx.bossRoar();castIgnisHook(this,e);}
-      else if(choice==="eruption"){sfx.fireball();castIgnisCone(this,e,Math.round(e.atk*.85*DIFF.bossSkillMul));}
-      else {ignitePose(e,"pillar",.9);sfx.bossRoar();this.fx.addTelegraph(tx,ty,52,.9,"#ff7a22");this.pendingStrikes.push({t:.9,fromEnemy:true,x:tx,y:ty,r:52,dmg:Math.round(e.atk*1.8*DIFF.bossSkillMul),shake:4,sound:"fireball",ignisPillar:true,owner:e});}
+      if(choice==="hook"){sfx.bossRoar();castIgnisHook(this,e,e.atk);}
+      else if(choice==="eruption"){sfx.fireball();castIgnisCone(this,e,Math.round(e.atk*DIFF.bossSkillMul));}
+      else {ignitePose(e,"pillar",.9);sfx.bossRoar();this.fx.addTelegraph(tx,ty,62,.9,"#ff7a22");this.pendingStrikes.push({t:.9,fromEnemy:true,x:tx,y:ty,r:62,dmg:Math.round(e.atk*2.8*DIFF.bossSkillMul),shake:4,sound:"fireball",ignisPillar:true,owner:e});}
     }
   }
 
-  damagePlayer(rawDmg, frostHit=false) {
+  damagePlayer(rawDmg, frostHit=false,control=null) {
     if (this.devTest) return;
     const p = this.player;
     if (p.invulnT > 0 || this.state !== "playing") return;
@@ -1947,12 +1962,16 @@ export class Game {
         p.hp = 0;
         this.state = "dead";
         clearFrostFreeze(this);
+        clearControl(this);
         paladinAction(p,"death");
         this.pushHud(true);
         this.ui.onDeath?.();
       }
     }
     if(frostHit && applyFrostFreeze(this))this.fx.addText(p.x,p.y-34,"ĐÓNG BĂNG 0,5s","#93e8ff",true);
+    if(control==="slow"&&applySlow(this))this.fx.addText(p.x,p.y-34,"CHẬM 25% · 2s","#a7e66b",true);
+    if(control==="stun"&&applyStun(this))this.fx.addText(p.x,p.y-34,"CHOÁNG 1s","#93e8ff",true);
+    return true;
   }
 
   reviveAtCamp() {
@@ -2460,14 +2479,15 @@ export class Game {
     drawFrostFreeze(this,paint,hex);
     drawIgnisCombat(this,paint);
     for (const pr of this.projectiles) {
-      if (pr.attachFx && (!pr.ignisBolt || this.fx.dynamic.some(x=>x.inst===pr.attachFx))) continue;
+      if (pr.attachFx && !pr.ignisBolt) continue;
       if(pr.frostRay){drawFrostRay(paint,pr,hex);continue;}
       if(pr.fiendShot){drawFiendProjectile(paint,pr,hex);continue;}
       const col = hex(pr.color);
       const core = hex(pr.core);
       if(pr.mephArt&&(!this.devTest||this.devTest.hd)){const d=Math.hypot(pr.vx,pr.vy)||1,ux=pr.vx/d,uy=pr.vy/d;for(let j=0;j<4;j++){const x=pr.x-ux*j*3,y=pr.y-uy*j*3,z=j%2?2:-2;paint.line(x,y,x-ux*3-uy*z,y-uy*3+ux*z,col,1-j*.17);}}
-      paint.rect(pr.x - 2, pr.y - 2, 4, 4, col);
-      paint.rect(pr.x - 1, pr.y - 1, 2, 2, core);
+      const sz=pr.from==='enemy'?Math.max(4,pr.r):4,cs=Math.max(2,Math.floor(sz/2));
+      paint.rect(pr.x-sz/2,pr.y-sz/2,sz,sz,col);
+      paint.rect(pr.x-cs/2,pr.y-cs/2,cs,cs,core);
       paint.glow(pr.x, pr.y, 9, col, 0.55);
     }
 
