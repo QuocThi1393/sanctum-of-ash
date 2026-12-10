@@ -1,3 +1,4 @@
+import { FIEND_HEIGHT,fiendTick,drawFiend,resetFiendDeaths,addFiendDeath,stepFiendDeaths,drawFiendDeaths,FIEND_PROJECTILE_RADIUS,drawFiendProjectile } from "./fiendTV.js";
 import { HELLKNIGHT_HEIGHT,hellknightTick,hellknightMoved,drawHellknight,resetHellknightDeaths,addHellknightDeath,stepHellknightDeaths,drawHellknightDeaths,hellknightDamageMul } from "./hellknightTV.js";
 import { FROST_HEIGHT,frostTick,drawFrost,resetFrostDeaths,addFrostDeath,stepFrostDeaths,drawFrostDeaths,frostLocked,clearFrostFreeze,applyFrostFreeze,stepFrostFreeze,drawFrostFreeze,drawFrostRay } from "./frostTV.js";
 import { GHOUL_HEIGHT,ghoulTick,ghoulMoved,drawGhoul,resetGhoulDeaths,addGhoulDeath,stepGhoulDeaths,drawGhoulDeaths } from "./ghoulTV.js";
@@ -166,7 +167,7 @@ const MONSTER_DEFS = {
   boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 5600, atk: 15, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true, ranged: true, projCol: "#ff8a2e" },
 
   hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 100, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
-  fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 13, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
+  fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 20, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
   boss_meshifto: { name: "Chúa Quỷ Mephisto", hp: 6700, atk: 17, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
   boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 6800, atk: 16, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
 };
@@ -402,6 +403,7 @@ export class Game {
     resetGhoulDeaths(this);
     resetFrostDeaths(this);
     resetHellknightDeaths(this);
+    resetFiendDeaths(this);
     clearFrostFreeze(this);
     clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
@@ -1158,6 +1160,7 @@ export class Game {
     addGhoulDeath(this,e);
     addFrostDeath(this,e);
     addHellknightDeath(this,e);
+    addFiendDeath(this,e);
     if(e.kind==="boss_ignis")clearIgnis(this);
     if(e.kind==="boss_beast"){resetBeast(this,e);if((!this.devTest||this.devTest.hd)&&readyBeast())this.beastDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};}
     if(e.kind==="boss_meshifto"&&(!this.devTest||this.devTest.hd)&&readyMephisto())this.mephDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};
@@ -1568,6 +1571,7 @@ export class Game {
     stepGhoulDeaths(this,dt);
     stepFrostDeaths(this,dt);
     stepHellknightDeaths(this,dt);
+    stepFiendDeaths(this,dt);
     const p = this.player;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -1575,6 +1579,7 @@ export class Game {
       cultistTick(e,dt);
       ghoulTick(e,dt);
       frostTick(e,dt);
+      fiendTick(e,dt);
       hellknightTick(e,dt);
       if(e.vaelPreview && this.devTest){
         const a=e.vaelPreview,prev=a.elapsed;a.elapsed+=dt;
@@ -1705,7 +1710,7 @@ export class Game {
     if(e.kind==='boss_malakor'){e.malBolt=.44;e.swingT=e.swingDur=.4;}
     if(e.kind==='boss_ignis'){ignitePose(e,'bolt',.48);const ox=e.x+(e.flip?-1:1)*27,oy=e.y-24,a=Math.atan2(this.player.y-8-oy,this.player.x-ox);const fx=this.fx.spawn(FX_LIB.fireball,{x:ox,y:oy,angle:a,light:.75},1.5,true);this.projectiles.push({from:'enemy',x:ox,y:oy,vx:Math.cos(a)*shot,vy:Math.sin(a)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff',attachFx:fx,ignisBolt:true});return;}
     if(e.kind==='boss_meshifto')mephPose(e,'bolt',.46);
-    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',frostRay:e.kind==='frost_imp',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
+    this.projectiles.push({from:'enemy',mephArt:e.kind==='boss_meshifto',frostRay:e.kind==='frost_imp',fiendShot:e.kind==='fiend',x:e.x,y:e.y-8,vx:Math.cos(ang)*shot,vy:Math.sin(ang)*shot,r:e.kind==='fiend'?FIEND_PROJECTILE_RADIUS:4,life:1.5,dmg:e.atk,color:e.projCol,core:'#ffffff'});
   }
 
   // Walkable, and for a boss also inside its own room
@@ -2330,6 +2335,7 @@ export class Game {
     drawGhoulDeaths(this,frame);
     drawFrostDeaths(this,frame);
     drawHellknightDeaths(this,frame);
+    drawFiendDeaths(this,frame);
     // .16a: native compact ground icons, no changes to drop/pickup gameplay.
     drawGroundLoot(frame, paint, this.drops, this.gfxLow, DROP_ICONS, PROP_SPRITES,
       RARITIES, drawCompiledSprite, hex);
@@ -2388,7 +2394,8 @@ export class Game {
         const ghoulNew=e.kind==='ghoul'&&(!this.devTest||this.devTest.hd);
         const frostNew=e.kind==='frost_imp'&&(!this.devTest||this.devTest.hd);
         const hellknightNew=e.kind==='hellknight'&&(!this.devTest||this.devTest.hd);
-        const sprH = skeletonNew ? SKELETON_HEIGHT : cultistNew ? CULTIST_HEIGHT : ghoulNew ? GHOUL_HEIGHT : frostNew ? FROST_HEIGHT : hellknightNew ? HELLKNIGHT_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
+        const fiendNew=e.kind==='fiend'&&(!this.devTest||this.devTest.hd);
+        const sprH = skeletonNew ? SKELETON_HEIGHT : cultistNew ? CULTIST_HEIGHT : ghoulNew ? GHOUL_HEIGHT : frostNew ? FROST_HEIGHT : hellknightNew ? HELLKNIGHT_HEIGHT : fiendNew ? FIEND_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
         const eAnim = (((performance.now() / (e.boss ? 360 : 280)) + e.x) | 0) & 1;
         paint.rect(e.x - (e.boss ? 14 : 7), e.y - 1, e.boss ? 28 : 14, 2, hex("#08060c"), 0.78);
         let tint = 0;
@@ -2408,7 +2415,7 @@ export class Game {
 
         // Flying monsters hover above their shadow
         const rig = MONSTER_RIG[e.sprite] || {};
-        const fly = frostNew ? 6 : (rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0);
+        const fly = (frostNew||fiendNew) ? 6 : (rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0);
 
         const vaelStart=this.devTest&&e.boss?performance.now():0;
         const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint))||(e.kind==='boss_meshifto'&&drawMephistoLive(frame,e,tint))||(e.kind==='boss_beast'&&drawBeastLive(frame,e,tint)));
@@ -2418,14 +2425,15 @@ export class Game {
         const ghoulHD=ghoulNew&&drawGhoul(frame,e,tint);
         const frostHD=frostNew&&drawFrost(frame,e,tint);
         const hellknightHD=hellknightNew&&drawHellknight(frame,e,tint);
-        if(!vaelHD&&!skeletonHD&&!cultistHD&&!ghoulHD&&!frostHD&&!hellknightHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
+        const fiendHD=fiendNew&&drawFiend(frame,e,tint);
+        if(!vaelHD&&!skeletonHD&&!cultistHD&&!ghoulHD&&!frostHD&&!hellknightHD&&!fiendHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
           flash: e.flashT > 0,
           tint,
           animIdx: eAnim,
         });
 
-        if (!vaelHD && !skeletonHD && !cultistHD && !ghoulHD && !frostHD && !hellknightHD && rig.weapon) {
+        if (!vaelHD && !skeletonHD && !cultistHD && !ghoulHD && !frostHD && !hellknightHD && !fiendHD && rig.weapon) {
           const st = e.swingT > 0 ? 1 - e.swingT / (e.swingDur || 0.4) : 1;
           let ang = rig.ang || 0;
           if (rig.swing === "melee") ang += swingAngle(st);
@@ -2454,6 +2462,7 @@ export class Game {
     for (const pr of this.projectiles) {
       if (pr.attachFx && (!pr.ignisBolt || this.fx.dynamic.some(x=>x.inst===pr.attachFx))) continue;
       if(pr.frostRay){drawFrostRay(paint,pr,hex);continue;}
+      if(pr.fiendShot){drawFiendProjectile(paint,pr,hex);continue;}
       const col = hex(pr.color);
       const core = hex(pr.core);
       if(pr.mephArt&&(!this.devTest||this.devTest.hd)){const d=Math.hypot(pr.vx,pr.vy)||1,ux=pr.vx/d,uy=pr.vy/d;for(let j=0;j<4;j++){const x=pr.x-ux*j*3,y=pr.y-uy*j*3,z=j%2?2:-2;paint.line(x,y,x-ux*3-uy*z,y-uy*3+ux*z,col,1-j*.17);}}
