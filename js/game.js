@@ -1,3 +1,4 @@
+import { HELLKNIGHT_HEIGHT,hellknightTick,hellknightMoved,drawHellknight,resetHellknightDeaths,addHellknightDeath,stepHellknightDeaths,drawHellknightDeaths,hellknightDamageMul } from "./hellknightTV.js";
 import { FROST_HEIGHT,frostTick,drawFrost,resetFrostDeaths,addFrostDeath,stepFrostDeaths,drawFrostDeaths,frostLocked,clearFrostFreeze,applyFrostFreeze,stepFrostFreeze,drawFrostFreeze,drawFrostRay } from "./frostTV.js";
 import { GHOUL_HEIGHT,ghoulTick,ghoulMoved,drawGhoul,resetGhoulDeaths,addGhoulDeath,stepGhoulDeaths,drawGhoulDeaths } from "./ghoulTV.js";
 import { CULTIST_HEIGHT,cultistTick,cultistMoved,drawCultist,resetCultistDeaths,addCultistDeath,stepCultistDeaths,drawCultistDeaths } from "./cultistTV.js";
@@ -164,7 +165,7 @@ const MONSTER_DEFS = {
   boss_malakor: { name: "Archlich Malakor — Đại Pháp Sư", hp: 5400, atk: 17, spd: 36, range: 125, cd: 1.4, exp: 380, sprite: "boss_malakor", boss: true, ranged: true, projCol: "#7fe0ff" },
   boss_ignis:   { name: "Ignis — Chúa Tể Tro Tàn",       hp: 5600, atk: 15, spd: 44, range: 110, cd: 1.25, exp: 600, sprite: "boss_ignis", boss: true, ranged: true, projCol: "#ff8a2e" },
 
-  hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 80, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
+  hellknight:   { name: "Hiệp Sĩ Địa Ngục", hp: 100, atk: 14, spd: 40, range: 20, cd: 1.2, exp: 32, sprite: "hellknight", ranged: false },
   fiend:        { name: "Ác Ma Lửa",        hp: 42, atk: 13, spd: 44, range: 110, cd: 1.5, exp: 30, sprite: "fiend", ranged: true, projCol: "#ff9a2e" },
   boss_meshifto: { name: "Chúa Quỷ Mephisto", hp: 6700, atk: 17, spd: 40, range: 120, cd: 1.3, exp: 900, sprite: "boss_meshifto", boss: true, ranged: true, projCol: "#9fdcff" },
   boss_beast:    { name: "Hắc Viêm Ma Khẩu",  hp: 6800, atk: 16, spd: 60, range: 34, cd: 1.1, exp: 1500, sprite: "boss_beast", boss: true },
@@ -400,6 +401,7 @@ export class Game {
     resetCultistDeaths(this);
     resetGhoulDeaths(this);
     resetFrostDeaths(this);
+    resetHellknightDeaths(this);
     clearFrostFreeze(this);
     clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
@@ -1065,7 +1067,7 @@ export class Game {
     let mul = isCrit ? (stats.uq.has("apollo") ? 2.5 : 1.75) : 1; // The Apollo's arrow
     if (stats.uq.has("excalibur") && (e.boss || e.elite)) mul *= 1.3;
     if (p.nemeanT > 0) mul *= 1.3; // The Nemean Lion Pelt, after a dash
-    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * mul));
+    const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * mul * hellknightDamageMul(e)));
     e.hp -= dmg;
     e.flashT = 0.1;
     e.alerted = true;
@@ -1155,6 +1157,7 @@ export class Game {
     addCultistDeath(this,e);
     addGhoulDeath(this,e);
     addFrostDeath(this,e);
+    addHellknightDeath(this,e);
     if(e.kind==="boss_ignis")clearIgnis(this);
     if(e.kind==="boss_beast"){resetBeast(this,e);if((!this.devTest||this.devTest.hd)&&readyBeast())this.beastDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};}
     if(e.kind==="boss_meshifto"&&(!this.devTest||this.devTest.hd)&&readyMephisto())this.mephDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};
@@ -1564,6 +1567,7 @@ export class Game {
     stepCultistDeaths(this,dt);
     stepGhoulDeaths(this,dt);
     stepFrostDeaths(this,dt);
+    stepHellknightDeaths(this,dt);
     const p = this.player;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -1571,6 +1575,7 @@ export class Game {
       cultistTick(e,dt);
       ghoulTick(e,dt);
       frostTick(e,dt);
+      hellknightTick(e,dt);
       if(e.vaelPreview && this.devTest){
         const a=e.vaelPreview,prev=a.elapsed;a.elapsed+=dt;
         // Preview-only dash: move the actual actor with collision checks, no damage.
@@ -1634,6 +1639,7 @@ export class Game {
       e.flip = dx < 0;
       if(e.kind==="skeleton")e.skelWindup=dist<=e.range && e.cdTimer>0 && e.cdTimer<=.12;
       if(e.kind==="ghoul")e.ghoulWindup=dist<=e.range && e.cdTimer>0 && e.cdTimer<=.12;
+      if(e.kind==="hellknight")e.hellWindup=dist<=e.range && e.cdTimer>0 && e.cdTimer<=.12;
 
       if(e.kind==="boss_beast"){updateBeast(this,e,dt,DIFF.bossSkillMul);continue;}
       if (e.beamT > 0) { // Ma Khẩu gathering its beams: it stands still and does nothing else
@@ -1675,6 +1681,7 @@ export class Game {
         skeletonMoved(e,oldX,oldY);
         cultistMoved(e,oldX,oldY);
         ghoulMoved(e,oldX,oldY);
+        hellknightMoved(e,oldX,oldY);
         if(e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
         if(e.kind==='boss_malakor')e.malMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
         if(e.kind==='boss_ignis')e.ignMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
@@ -2322,6 +2329,7 @@ export class Game {
     drawCultistDeaths(this,frame);
     drawGhoulDeaths(this,frame);
     drawFrostDeaths(this,frame);
+    drawHellknightDeaths(this,frame);
     // .16a: native compact ground icons, no changes to drop/pickup gameplay.
     drawGroundLoot(frame, paint, this.drops, this.gfxLow, DROP_ICONS, PROP_SPRITES,
       RARITIES, drawCompiledSprite, hex);
@@ -2379,7 +2387,8 @@ export class Game {
         const cultistNew=e.kind==='cultist'&&(!this.devTest||this.devTest.hd);
         const ghoulNew=e.kind==='ghoul'&&(!this.devTest||this.devTest.hd);
         const frostNew=e.kind==='frost_imp'&&(!this.devTest||this.devTest.hd);
-        const sprH = skeletonNew ? SKELETON_HEIGHT : cultistNew ? CULTIST_HEIGHT : ghoulNew ? GHOUL_HEIGHT : frostNew ? FROST_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
+        const hellknightNew=e.kind==='hellknight'&&(!this.devTest||this.devTest.hd);
+        const sprH = skeletonNew ? SKELETON_HEIGHT : cultistNew ? CULTIST_HEIGHT : ghoulNew ? GHOUL_HEIGHT : frostNew ? FROST_HEIGHT : hellknightNew ? HELLKNIGHT_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
         const eAnim = (((performance.now() / (e.boss ? 360 : 280)) + e.x) | 0) & 1;
         paint.rect(e.x - (e.boss ? 14 : 7), e.y - 1, e.boss ? 28 : 14, 2, hex("#08060c"), 0.78);
         let tint = 0;
@@ -2408,14 +2417,15 @@ export class Game {
         const cultistHD=cultistNew&&drawCultist(frame,e,tint);
         const ghoulHD=ghoulNew&&drawGhoul(frame,e,tint);
         const frostHD=frostNew&&drawFrost(frame,e,tint);
-        if(!vaelHD&&!skeletonHD&&!cultistHD&&!ghoulHD&&!frostHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
+        const hellknightHD=hellknightNew&&drawHellknight(frame,e,tint);
+        if(!vaelHD&&!skeletonHD&&!cultistHD&&!ghoulHD&&!frostHD&&!hellknightHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
           flash: e.flashT > 0,
           tint,
           animIdx: eAnim,
         });
 
-        if (!vaelHD && !skeletonHD && !cultistHD && !ghoulHD && !frostHD && rig.weapon) {
+        if (!vaelHD && !skeletonHD && !cultistHD && !ghoulHD && !frostHD && !hellknightHD && rig.weapon) {
           const st = e.swingT > 0 ? 1 - e.swingT / (e.swingDur || 0.4) : 1;
           let ang = rig.ang || 0;
           if (rig.swing === "melee") ang += swingAngle(st);
