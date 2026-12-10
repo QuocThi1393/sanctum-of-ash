@@ -1,3 +1,4 @@
+import { POTION_PRICE,POTION_RECOVERY,expAward,expRequired,reconcileProgress,normalizeTitles,grantTitle,selectTitle,titleBuff,clampResources } from "./progression.js";
 import { DEFENSE,rageStats,enemyDamageMul,shotStats,canShoot,clearShot,clearControl,slowMultiplier,stunned,applySlow,applyStun,stepControl,stepCharge } from "./combatBalance.js";
 import { FIEND_HEIGHT,fiendTick,drawFiend,resetFiendDeaths,addFiendDeath,stepFiendDeaths,drawFiendDeaths,FIEND_PROJECTILE_RADIUS,drawFiendProjectile } from "./fiendTV.js";
 import { HELLKNIGHT_HEIGHT,hellknightTick,hellknightMoved,drawHellknight,resetHellknightDeaths,addHellknightDeath,stepHellknightDeaths,drawHellknightDeaths } from "./hellknightTV.js";
@@ -98,7 +99,6 @@ const DIFF = {
   rangedBossSkillCd: 0.8, // ranged bosses: special attacks come back ×0,8 sooner
   beastBeam: [500, 1000], // Ma Khẩu's three fire beams: damage before armor (Thường, Địa Ngục)
   potionDropMul: 0.5, // potion drop chances from monsters, elites and chests ×0,5 (bosses still drop 1 + 1)
-  expMul: 0.25,       // experience from kills ×0,25 (each dungeon now has a Tầng Trên too)
 };
 // Forging at the camp: price and the chance of each item level, by the hero's level.
 // Item levels: Lv 1 = gear of Hầm 1 – 3, Lv 2 = Hầm 4 and Hang Ma Khẩu, Lv 3 and Lv 4 = the same in Địa Ngục; the last share is a Unique.
@@ -116,16 +116,16 @@ export function forgeRow(level) {
 // Forge price for this hero: cheaper once the golden hammer went back to the smith
 export function forgeCost(p) {
   const row = forgeRow(p.level);
-  return p.quest === "returned" ? row.after : row.cost;
+  return titleBuff(p).forgeDiscount ? row.after : row.cost;
 }
 // Búa vàng quest: chance a monster drops the hammer while the quest is on; rewards
 export const HAMMER = { chance: 0.001, returnGold: 5000, sellGold: 50000, greedPrice: 100000, buff: 0.05 };
 const vnNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); // 50000 → 50.000
 // Highest level a hero can reach (no more EXP after it)
 export const MAX_LEVEL = 30;
-// EXP to go from `level` to the next one: +42% a level up to 12, then +35% up to 24, then +30%
+// EXP to next level: +42% through 12, +25% through 24, then +20%.
 export function expNeed(level) {
-  return Math.round(50 * Math.pow(1.42, Math.min(level, 12) - 1) * Math.pow(1.35, Math.min(Math.max(level - 12, 0), 12)) * Math.pow(1.3, Math.max(level - 24, 0)));
+  return expRequired(level);
 }
 // Potions a hero can carry of each kind, and how close gold and potions must be to fly to him (px)
 export const POTION_MAX = 25;
@@ -255,7 +255,7 @@ export class Game {
     const p = this.player;
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
-      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed"];
+      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed", "unlockedTitles", "activeTitle"];
     const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared,
       hellUnlocked: this.hellUnlocked, hellCleared: this.hellCleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
@@ -311,6 +311,7 @@ export class Game {
       kills: 0,
       quest: "none", // Búa vàng: none (not taken) · active · have (carrying the hammer) · returned · sold
       greed: false,  // bought Price of Greed from the merchant
+      unlockedTitles: [], // activeTitle undefined until save migration
       stillT: 0,     // seconds without moving, attacking or being hit (The Amulet or Eternal)
       spearT: 0,     // Spear of Athena: seconds since the last sure crit
       nemeanT: 0,    // The Nemean Lion Pelt: damage bonus time after a dash
@@ -335,7 +336,7 @@ export class Game {
           // Địa Ngục is now per hero with its own progress. Older saves: open if Hell was open and this hero beat Mephisto; progress starts over.
           this.hellUnlocked = s.hellUnlocked ?? (!!this.meta.hellUnlocked && this.cleared >= 4);
           this.hellCleared = s.hellCleared ?? 0;
-          if (this.player.level < MAX_LEVEL) this.player.nextExp = expNeed(this.player.level); // EXP table may have changed since the save
+          reconcileProgress(this.player,MAX_LEVEL); // retain EXP, grant crossed levels
           const uids = [...this.player.inventory, ...Object.values(this.player.equipped)].filter(Boolean).map((i) => i.uid);
           setNextItemId(Math.max(0, ...uids) + 1);
         }
@@ -344,6 +345,7 @@ export class Game {
       Game.deleteSave(classId);
     }
 
+    normalizeTitles(this.player);
     const stats = this.getDerivedStats();
     this.player.hp = stats.maxHp;
     this.player.mp = stats.maxMp;
@@ -384,15 +386,15 @@ export class Game {
     // STR gives Pháp Sư and Alchemist +1,75 Máu a point; VIT +9 Máu; INT +6 Mana; DEX +0,25% chí mạng.
     const primary = p.classId === "mage" ? int : p.classId === "paladin" ? str : dex;
     const strHp = p.classId === "paladin" ? 0 : str * 1.75;
-    // Búa vàng: The Reward for Honesty or Price of Greed, +5% Máu and Mana
-    const buff = 1 + (p.quest === "returned" || p.greed ? HAMMER.buff : 0);
-    const maxHp = Math.round((b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + strHp + eq.hp) * buff);
-    const maxMp = Math.round((b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp) * buff);
-    const atk = Math.round(b.atk + (p.level - 1) * b.atkPerLevel + primary * 1.45 + eq.atk);
-    const def = Math.round(b.def + primary * 0.45 + eq.def);
-    const crit = Math.min(65, Math.round(b.crit + dex * 0.25 + eq.crit));
+    // Buffs come exclusively from the equipped title.
+    const buff = titleBuff(p);
+    const maxHp = Math.round((b.hp + (p.level - 1) * b.hpPerLevel + vit * 9 + strHp + eq.hp) * buff.hp);
+    const maxMp = Math.round((b.mp + (p.level - 1) * b.mpPerLevel + int * 6 + eq.mp) * buff.mp);
+    const atk = Math.round((b.atk + (p.level - 1) * b.atkPerLevel + primary * 1.45 + eq.atk)*buff.atk);
+    const def = Math.round((b.def + primary * 0.45 + eq.def)*buff.def);
+    const crit = Math.min(65, Math.round(b.crit + dex * 0.25 + eq.crit + buff.crit));
     const hasteMul = p.hasteT > 0 ? 1.35 : 1.0;
-    const spd = Math.round((b.spd + Math.min(34, dex * 0.75) + eq.spd) * (1 + fx.spdPct / 100) * hasteMul);
+    const spd = Math.round((b.spd + Math.min(34, dex * 0.75) + eq.spd) * (1 + fx.spdPct / 100) * hasteMul * buff.spd);
 
     return { maxHp, maxMp, atk, def, crit, spd, str, dex, int, vit, hasteMul, manaShield: fx.manaShield, uq };
   }
@@ -1036,7 +1038,7 @@ export class Game {
     if (kind === "hp") {
       if (p.hpPotions <= 0 || p.hp >= stats.maxHp) return;
       p.hpPotions--;
-      const heal = Math.round(stats.maxHp * 0.3 * (stats.uq.has("medusa") ? 2 : 1));
+      const heal = Math.round(stats.maxHp * POTION_RECOVERY * (stats.uq.has("medusa") ? 2 : 1));
       p.hp = Math.min(stats.maxHp, p.hp + heal);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#4a0812", "#b81d38", "#ff687c", "#ffffff"] }, 0.8);
@@ -1044,7 +1046,7 @@ export class Game {
     } else {
       if (p.mpPotions <= 0 || p.mp >= stats.maxMp) return;
       p.mpPotions--;
-      const mana = Math.round(stats.maxMp * 0.3 * (stats.uq.has("medusa") ? 2 : 1));
+      const mana = Math.round(stats.maxMp * POTION_RECOVERY * (stats.uq.has("medusa") ? 2 : 1));
       p.mp = Math.min(stats.maxMp, p.mp + mana);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#081e4a", "#1c62d8", "#6cc4ff", "#ffffff"] }, 0.8);
@@ -1173,7 +1175,7 @@ export class Game {
     if(e.kind==="boss_meshifto"&&(!this.devTest||this.devTest.hd)&&readyMephisto())this.mephDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};
     const p = this.player;
     p.kills++;
-    this.gainExp(Math.max(1, Math.round(e.exp * DIFF.expMul)));
+    this.gainExp(expAward(e.exp,this.difficulty));
     if (this.hasUq("horn")) { // The Horn Of Minotaur
       const st = this.getDerivedStats();
       p.hp = Math.min(st.maxHp, p.hp + st.maxHp * 0.03);
@@ -2151,6 +2153,13 @@ export class Game {
     return out;
   }
 
+  equipTitle(id) {
+    const p=this.player;
+    if(this.state!=="playing"||!p||!selectTitle(p,id))return false;
+    clampResources(p,this.getDerivedStats());
+    this.saveGame();this.pushHud(true);return true;
+  }
+
   // ---------- Búa vàng quest (each hero has their own) ----------
   acceptQuest() {
     const p = this.player;
@@ -2166,11 +2175,10 @@ export class Game {
     if (p.quest !== "have") return;
     p.quest = "returned";
     p.gold += HAMMER.returnGold;
-    const st = this.getDerivedStats();
-    p.hp = Math.min(st.maxHp, p.hp + st.maxHp * HAMMER.buff);
+    grantTitle(p,"honesty");
     sfx.levelUp();
     this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.4);
-    this.ui.toast?.(`+${vnNum(HAMMER.returnGold)} vàng · giá rèn giảm · The Reward for Honesty: +5% Máu và Mana tối đa`, "#ffd94a");
+    this.ui.toast?.(`+${vnNum(HAMMER.returnGold)} vàng · đã mở The Reward for Honesty (+5% HP/MP và giảm giá rèn khi trang bị)`, "#ffd94a");
     this.saveGame();
     this.pushHud(true);
   }
@@ -2245,10 +2253,11 @@ export class Game {
       this.ui.toast?.(`Đã mang tối đa ${POTION_MAX} bình ${what === "hp_pot" ? "máu" : "mana"}.`);
       return;
     }
-    if (what === "hp_pot" && p.gold >= 25) {
-      p.gold -= 25; p.hpPotions++; sfx.coin();
-    } else if (what === "mp_pot" && p.gold >= 20) {
-      p.gold -= 20; p.mpPotions++; sfx.coin();
+    if (what === "hp_pot" || what === "mp_pot") {
+      if(p.gold<POTION_PRICE){this.ui.toast?.("Không đủ vàng (200 vàng/bình).");return;}
+      p.gold-=POTION_PRICE;
+      if(what==="hp_pot")p.hpPotions++;else p.mpPotions++;
+      sfx.coin();
     } else if (what === "sell_common") {
       let earned = 0;
       p.inventory = p.inventory.filter((it) => {
@@ -2260,8 +2269,9 @@ export class Game {
       if (p.quest !== "sold" || p.greed || p.gold < HAMMER.greedPrice) return;
       p.gold -= HAMMER.greedPrice;
       p.greed = true;
+      grantTitle(p,"greed");
       sfx.levelUp();
-      this.ui.toast?.("Price of Greed: +5% Máu và Mana tối đa vĩnh viễn", "#ffd94a");
+      this.ui.toast?.("Đã mở Price of Greed: +5% HP/MP khi trang bị", "#ffd94a");
     } else if (what === "gacha_gear" && p.gold >= forgeCost(p)) {
       if (p.inventory.length >= 18) { this.ui.toast?.("Túi đồ đã đầy!"); return; }
       const row = forgeRow(p.level);

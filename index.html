@@ -29,6 +29,7 @@
         <div class="floor-badge">
           <div class="floor-title" id="hud-floor">Thánh Đường Tro Tàn</div>
           <div class="floor-sub" id="hud-hero-sub">Lv.1 · 60 Vàng</div>
+          <div id="hud-title" class="hero-title" style="display:none"></div>
         </div>
 
         <div class="boss-bar-wrap" id="boss-bar" style="display:none;">
@@ -98,6 +99,7 @@
             Điểm Tiềm Năng: <b id="stat-points">0</b>
           </div>
           <div id="stat-list"></div>
+          <h3 class="title-heading">Danh hiệu</h3><div id="char-titles" class="title-list"></div>
           <h3 style="font-size:13px; color:#f4d27a; margin:12px 0 6px;">Đang Trang Bị</h3>
           <div id="equipped-list"></div>
         </div>
@@ -137,10 +139,10 @@
       </div>
       <div class="npc-sub"><span>Vàng: <b id="merchant-gold">0</b>G</span></div>
       <div style="display:flex; gap:8px; margin-bottom:12px;">
-        <button class="btn-gold" id="shop-hp">Bình Máu (+30% HP) — 25 Vàng</button>
-        <button class="btn-gold" id="shop-mp">Bình Mana (+30% MP) — 20 Vàng</button>
+        <button class="btn-gold" id="shop-hp">Bình Máu (+40% HP) — 200 Vàng</button>
+        <button class="btn-gold" id="shop-mp">Bình Mana (+40% MP) — 200 Vàng</button>
       </div>
-      <button class="btn-gold" id="shop-greed" style="display:none; width:100%; margin-bottom:12px;">Price of Greed: +5% Máu và Mana tối đa vĩnh viễn — 100.000 Vàng</button>
+      <button class="btn-gold" id="shop-greed" style="display:none; width:100%; margin-bottom:12px;">Price of Greed: +5% HP/MP khi trang bị — 100.000 Vàng</button>
       <h3 class="npc-h3">Bán trang bị</h3>
       <div class="inv-grid" id="merchant-list"></div>
       <button class="btn-small" id="shop-sell-common" style="padding:8px; width:100%; margin-top:8px;">Bán Toàn Bộ Đồ Thường</button>
@@ -216,7 +218,7 @@
       <div class="set-row"><span>Tên nút tay cầm</span>
         <div class="seg" id="set-labels"><button data-v="auto">Tự nhận</button><button data-v="xbox">Xbox</button><button data-v="ps">PlayStation</button></div></div>
       <div class="set-row"><span>Thành tựu</span>
-        <div class="seg"><button id="btn-open-collection">Bộ sưu tập Unique</button></div></div>
+        <div class="seg"><button id="btn-open-collection">Danh hiệu &amp; Unique</button></div></div>
       <p class="set-hint">Tay cầm: cần trái hoặc D-pad chọn, trái/phải để kéo thanh âm lượng.</p>
     </div>
 
@@ -235,13 +237,14 @@
     </div>
 
     <!-- UNIQUE COLLECTION (Cài đặt → Thành tựu): one of each Unique, shared by every hero on this device -->
-    <div class="modal" id="collection-modal" data-pad-first="#coll-list button">
+    <div class="modal" id="collection-modal" data-pad-first="#coll-titles button:not(:disabled), #coll-list button:not(:disabled)">
       <div class="modal-head">
-        <h2 class="modal-title">Bộ Sưu Tập Unique</h2>
+        <h2 class="modal-title">Thành Tựu & Danh Hiệu</h2>
         <button class="btn-small" id="btn-close-collection" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
       </div>
       <div class="npc-sub"><span id="coll-count">Đã có 0/16</span><span>Chung cho mọi nhân vật · Unique cần cấp 15</span></div>
-      <div class="inv-grid coll-list" id="coll-list"></div>
+      <section class="title-achievements"><h3 class="title-heading">Danh hiệu của nhân vật</h3><div id="coll-titles" class="title-list"></div></section>
+      <h3 class="title-heading">Bộ sưu tập Unique</h3><div class="inv-grid coll-list" id="coll-list"></div>
     </div>
 
     <!-- CAMP NPC TALK: portrait, one line, buttons -->

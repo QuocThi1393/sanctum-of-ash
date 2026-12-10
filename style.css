@@ -1037,3 +1037,7 @@ body.big-ui #set-exit-row .btn-gold { font-size: 14px; }
 #dev-modal .dev-grid button.on{background:#624624;border-color:#ffd36c;}
 #dev-modal button:disabled{opacity:.45;}
 #dev-modal button.pad-focus{outline:2px solid #ffdb73;outline-offset:1px;}
+
+/* .19 — titles, compact and gamepad accessible */
+.hero-title{color:#efd18b;font-size:11px;font-style:italic;line-height:1.3;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.title-heading{font-size:13px;color:#f4d27a;margin:10px 0 5px}.title-list{display:grid;gap:4px}.title-current{font-size:11px;color:#e9c76e;margin:2px 0 3px}.title-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 6px;border:1px solid #44354d;border-radius:4px;background:#18121e}.title-row>div{min-width:0}.title-row b{display:block;font-size:12px;color:#efd18b}.title-row small{display:block;font-size:11px;color:#b9cba7;line-height:1.3}.title-row button{flex-shrink:0;white-space:nowrap}.title-equipped{border-color:#bf9752}.title-locked{opacity:.65}.title-locked small{color:#b2a7be}.title-achievements{margin-bottom:8px}#collection-modal{max-height:90vh;overflow-y:auto}#collection-modal .coll-list{max-height:44vh}body.big-ui .hero-title{font-size:12px}body.big-ui .title-row small{font-size:11px}

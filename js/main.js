@@ -1,3 +1,4 @@
+import { TITLES,activeTitle,ownsTitle,POTION_PRICE,POTION_RECOVERY } from "./progression.js";
 import {readyBeast} from "./beastTV.js";
 import {readyMephisto} from "./mephistoTV.js";
 import {readyIgnis} from "./ignisTV.js";
@@ -152,6 +153,9 @@ const game = new Game(canvas, minimap, {
   onHudUpdate({ player, stats, floor, boss, force }) {
     setText("hud-floor", floor.name);
     setText("hud-hero-sub", `${player.cls.name} Lv.${player.level} · ${player.gold} Vàng · Giết: ${player.kills}`);
+    const title=activeTitle(player);
+    setText("hud-title",title?title.name:"");
+    setStyle("hud-title","display",title?"block":"none");
 
     const hpPct = Math.max(0, Math.min(100, (player.hp / stats.maxHp) * 100));
     const mpPct = Math.max(0, Math.min(100, (player.mp / stats.maxMp) * 100));
@@ -248,6 +252,7 @@ function renderCharModal() {
   const p = game.player;
   const st = game.getDerivedStats();
   document.getElementById("char-modal-title").textContent = `${p.cls.name} — Cấp ${p.level}`;
+  renderTitles("char-titles");
   document.getElementById("stat-points").textContent = p.statPoints;
   document.getElementById("inv-gold").textContent = p.gold;
   document.getElementById("inv-dust").textContent = p.dust || 0;
@@ -495,7 +500,7 @@ function talkTo(id) {
     if (q === "active") return npcSay("smith", "neutral", NPC_LINES.smithWaiting, [["Đóng"], ["Rèn đồ", shop]]);
     if (q === "have") {
       return npcSay("smith", "happy", NPC_LINES.smithReturn, [["Để sau", shop], ["Trả búa", () => { game.returnHammer(); shop(); }]],
-        `Trả búa: +${vnNum(HAMMER.returnGold)} vàng · giá rèn giảm · The Reward for Honesty: +5% Máu và Mana tối đa vĩnh viễn`);
+        `Trả búa: +${vnNum(HAMMER.returnGold)} vàng · mở The Reward for Honesty (+5% HP/MP và giảm giá rèn khi trang bị)`);
     }
     if (q === "sold") return npcSay("smith", "angry", anyOf(NPC_LINES.smithAngry), [["Đóng"], ["Rèn đồ", shop]]);
     return npcSay("smith", "neutral", anyOf(NPC_LINES.smithHello), [["Đóng"], ["Rèn đồ", shop]]);
@@ -514,7 +519,24 @@ function talkTo(id) {
 
 // ---------- Unique collection (Cài đặt → Thành tựu) ----------
 const collModal = document.getElementById("collection-modal");
+function renderTitles(id){
+ const root=document.getElementById(id),p=game.player;
+ root.textContent="";
+ if(!p||game.state!=="playing"){root.textContent="Chọn nhân vật để xem danh hiệu riêng của Hero.";return;}
+ const current=activeTitle(p);
+ const summary=document.createElement("div");summary.className="title-current";summary.textContent=current?"Đang trang bị: "+current.name:"Chưa trang bị danh hiệu";root.appendChild(summary);
+ for(const [key,t] of Object.entries(TITLES)){
+  const owned=ownsTitle(p,key),equipped=owned&&p.activeTitle===key;
+  const row=document.createElement("div");row.className="title-row"+(equipped?" title-equipped":owned?"":" title-locked");
+  const info=document.createElement("div"),name=document.createElement("b");name.textContent=t.name;info.appendChild(name);
+  const desc=document.createElement("small");const buffs=[["hpPct","HP"],["mpPct","MP"],["atkPct","ATK"],["defPct","DEF"],["spdPct","SPD"],["critPct","Crit"]].filter(([k])=>t[k]).map(([k,label])=>"+"+t[k]+"% "+label);
+  if(t.forgeDiscount)buffs.push("Giảm giá rèn");desc.textContent=owned?buffs.join(" · "):t.unlock;info.appendChild(desc);row.appendChild(info);
+  const btn=document.createElement("button");btn.className="btn-small";btn.dataset.titleChoice=key;btn.textContent=equipped?"Tháo":owned?"Trang bị":"Chưa mở";btn.disabled=!owned;
+  btn.addEventListener("click",()=>{if(game.equipTitle(equipped?null:key)&&id==="coll-titles")renderTitles(id);});row.appendChild(btn);root.appendChild(row);
+ }
+}
 function renderCollection() {
+ renderTitles("coll-titles");
   const st = game.collectionStatus();
   const list = document.getElementById("coll-list");
   list.innerHTML = "";
@@ -546,6 +568,8 @@ function renderMerchant() {
   const p = game.player;
   if (!p) return;
   document.getElementById("merchant-gold").textContent = p.gold;
+  setText("shop-hp",`Bình Máu (+${POTION_RECOVERY*100}% HP) — ${POTION_PRICE} Vàng`);
+  setText("shop-mp",`Bình Mana (+${POTION_RECOVERY*100}% MP) — ${POTION_PRICE} Vàng`);
   const greed = document.getElementById("shop-greed");
   greed.style.display = p.quest === "sold" && !p.greed ? "" : "none";
   greed.disabled = p.gold < HAMMER.greedPrice;
