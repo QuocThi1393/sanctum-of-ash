@@ -1,3 +1,4 @@
+import { SKELETON_HEIGHT,skeletonTick,skeletonMoved,drawSkeleton,resetSkeletonDeaths,addSkeletonDeath,stepSkeletonDeaths,drawSkeletonDeaths } from "./skeletonTV.js";
 import { resetPaladin,stepPaladin,paladinAction,paladinPose } from "./paladinLive.js";
 import { drawGroundLoot } from "./groundLoot.js";
 import {loadBeast,readyBeast,drawBeastLive,drawBeast} from "./beastTV.js";
@@ -392,6 +393,7 @@ export class Game {
 
   // opts.upper: the dungeon's Tầng Trên (entering a dungeon); opts.viaStairs: down to its Tầng Dưới, same dungeon
   loadFloor(floorNum, opts = {}) {
+    resetSkeletonDeaths(this);
     clearIgnis(this);
     this.floor = generateFloor(floorNum, { mobCountMul: DIFF.mobCount, upper: !!opts.upper });
     darkenIgnisRoom(this.floor);
@@ -1141,6 +1143,7 @@ export class Game {
   }
 
   onEnemyKilled(e) {
+    addSkeletonDeath(this,e);
     if(e.kind==="boss_ignis")clearIgnis(this);
     if(e.kind==="boss_beast"){resetBeast(this,e);if((!this.devTest||this.devTest.hd)&&readyBeast())this.beastDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};}
     if(e.kind==="boss_meshifto"&&(!this.devTest||this.devTest.hd)&&readyMephisto())this.mephDeath={x:e.x,y:e.y,flip:e.flip,t:0,name:"death",done:false};
@@ -1546,9 +1549,11 @@ export class Game {
   }
 
   updateEnemies(dt) {
+    stepSkeletonDeaths(this,dt);
     const p = this.player;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
+      skeletonTick(e,dt);
       if(e.vaelPreview && this.devTest){
         const a=e.vaelPreview,prev=a.elapsed;a.elapsed+=dt;
         // Preview-only dash: move the actual actor with collision checks, no damage.
@@ -1610,6 +1615,7 @@ export class Game {
       const spdMul = e.freezeT > 0 ? 0.38 : 1.0;
       const dx = p.x - e.x, dy = p.y - e.y;
       e.flip = dx < 0;
+      if(e.kind==="skeleton")e.skelWindup=dist<=e.range && e.cdTimer>0 && e.cdTimer<=.12;
 
       if(e.kind==="boss_beast"){updateBeast(this,e,dt,DIFF.bossSkillMul);continue;}
       if (e.beamT > 0) { // Ma Khẩu gathering its beams: it stands still and does nothing else
@@ -1648,6 +1654,7 @@ export class Game {
         const oldX=e.x,oldY=e.y;
         if (this.canEnemyStand(e, e.x + vx, e.y)) e.x += vx;
         if (this.canEnemyStand(e, e.x, e.y + vy)) e.y += vy;
+        skeletonMoved(e,oldX,oldY);
         if(e.kind==='boss_vaelgor'&&Math.hypot(e.x-oldX,e.y-oldY)>0.01){e.vaelMoving=true;e.vaelWalk=(e.vaelWalk||0)+dt;}
         if(e.kind==='boss_malakor')e.malMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
         if(e.kind==='boss_ignis')e.ignMoving=Math.hypot(e.x-oldX,e.y-oldY)>0.01;
@@ -2289,6 +2296,7 @@ export class Game {
       drawCompiledSprite(frame, ch.opened ? PROP_SPRITES.chest_open : PROP_SPRITES.chest_closed, ch.x, ch.y);
     }
 
+    drawSkeletonDeaths(this,frame);
     // .16a: native compact ground icons, no changes to drop/pickup gameplay.
     drawGroundLoot(frame, paint, this.drops, this.gfxLow, DROP_ICONS, PROP_SPRITES,
       RARITIES, drawCompiledSprite, hex);
@@ -2342,7 +2350,8 @@ export class Game {
       } else {
         const e = item.ref;
         const spr = MONSTER_SPRITES[e.sprite];
-        const sprH = Array.isArray(spr) ? spr[0].h : spr.h;
+        const skeletonNew=e.kind==='skeleton'&&(!this.devTest||this.devTest.hd);
+        const sprH = skeletonNew ? SKELETON_HEIGHT : (Array.isArray(spr) ? spr[0].h : spr.h);
         const eAnim = (((performance.now() / (e.boss ? 360 : 280)) + e.x) | 0) & 1;
         paint.rect(e.x - (e.boss ? 14 : 7), e.y - 1, e.boss ? 28 : 14, 2, hex("#08060c"), 0.78);
         let tint = 0;
@@ -2367,14 +2376,15 @@ export class Game {
         const vaelStart=this.devTest&&e.boss?performance.now():0;
         const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint))||(e.kind==='boss_meshifto'&&drawMephistoLive(frame,e,tint))||(e.kind==='boss_beast'&&drawBeastLive(frame,e,tint)));
         if(vaelHD && this.devTest) this.devTest.hdMs+=performance.now()-vaelStart;
-        if(!vaelHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
+        const skeletonHD=skeletonNew&&drawSkeleton(frame,e,tint);
+        if(!vaelHD&&!skeletonHD)drawCompiledSprite(frame, spr, e.x, e.y - fly, {
           flip: e.flip,
           flash: e.flashT > 0,
           tint,
           animIdx: eAnim,
         });
 
-        if (!vaelHD && rig.weapon) {
+        if (!vaelHD && !skeletonHD && rig.weapon) {
           const st = e.swingT > 0 ? 1 - e.swingT / (e.swingDur || 0.4) : 1;
           let ang = rig.ang || 0;
           if (rig.swing === "melee") ang += swingAngle(st);
