@@ -70,8 +70,10 @@ function upscale(w){const a={w:w.w*S,h:w.h*S,color:new Uint32Array(w.w*w.h*S*S),
 function weapon(key,isMage=false,isAlch=false){if(isAlch&&key==='flask'&&alchFlask)return {sprite:alchFlask,pivot:[10,22]};if(isMage&&key==='staff'&&mageStaff)return {sprite:mageStaff,pivot:[10,36]};if(!isMage&&!isAlch&&(key==='sword'||key==='paladin_sword')){key='paladin_sword';if(sword)return {sprite:sword,pivot:[10,37]};}const w=WEAPON_SPRITES[key],p=WEAPON_PIVOT[key];if(!w||!p)return null;if(!weapons.has(key))weapons.set(key,upscale(w));return {sprite:weapons.get(key),pivot:p.map(x=>x*S)};}
 function mixed(c,b,l){const a=(c>>>24)/255,ia=1-a;const r=Math.min(255,Math.round((c&255)*a+(b&255)*ia)+(l&255));const g=Math.min(255,Math.round((c>>>8&255)*a+(b>>>8&255)*ia)+(l>>>8&255));const bl=Math.min(255,Math.round((c>>>16&255)*a+(b>>>16&255)*ia)+(l>>>16&255));return (0xff000000|bl<<16|g<<8|r)>>>0;}
 export class PaladinDetail {
-  constructor(canvas){this.base=canvas;this.patch=null;this.active=false;this.cells=[];this.out=null;this.overlay=null;this.box=null;this.updateBox=()=>{this.box=null;};if(typeof window!=='undefined')window.addEventListener('resize',this.updateBox);}
-  reset(){this.active=false;this.cells.length=0;}
+  constructor(canvas){this.base=canvas;this.patch=null;this.active=false;this.cells=[];this.n=0;this.out=null;this.overlay=null;this.box=null;this.updateBox=()=>{this.box=null;};if(typeof window!=='undefined')window.addEventListener('resize',this.updateBox);}
+  reset(){this.active=false;this.n=0;}
+  // Cell records are reused every frame instead of creating new objects (less garbage collection on TV)
+  addCell(idx,start,before,proxy){const c=this.cells[this.n]||(this.cells[this.n]={idx:0,start:0,before:0,proxy:0});c.idx=idx;c.start=start;c.before=before;c.proxy=proxy;this.n++;}
   // Place the detail at exactly the original logical footprint/anchor.
   draw(frame,p,animIdx,weaponKey,angle){
     const isMage=p.classId==='mage', isAlch=p.classId==='alchemist', frames=isAlch?alchBody:isMage?mageBody:body;
@@ -101,27 +103,32 @@ export class PaladinDetail {
       let proxy=0;const start=j*S*f.w+i*S;for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const c=f.color[start+dy*f.w+dx];if(c)proxy=c;}
       if(!proxy || (p.dashT>0 && ((x+i+y+j)&1)))continue;const idx=(y+j)*frame.w+x+i;
       const center=f.color[start+f.w+1];if(center)proxy=center;
-      this.cells.push({idx,start,before:frame.color[idx],proxy});frame.color[idx]=proxy;
+      this.addCell(idx,start,frame.color[idx],proxy);frame.color[idx]=proxy;
       const glow=f.light[start+f.w+1];if(glow)frame.light[idx]=glow;
     }
     this.active=true;return true;
   }
   finish(frame,bg){
-    if(!this.active){if(this.overlay)this.overlay.style.display='none';return;}
+    if(!this.active){if(this.overlay&&this.overlay.style.display!=='none')this.overlay.style.display='none';return;}
     if(!this.overlay){const cv=document.createElement('canvas');cv.setAttribute('aria-hidden','true');Object.assign(cv.style,{position:'absolute',left:'0',top:'0',pointerEvents:'none',zIndex:'1',imageRendering:'pixelated'});this.base.parentElement.appendChild(cv);this.overlay=cv;}
     const cv=this.overlay,f=this.patch;
-    if(cv.width!==f.w||cv.height!==f.h){cv.width=f.w;cv.height=f.h;}
-    if(!this.out||this.out.width!==f.w||this.out.height!==f.h)this.out=new ImageData(f.w,f.h);
-    const out=new Uint32Array(this.out.data.buffer);out.fill(0);
-    for(const c of this.cells){
+    // The canvas only grows: resizing it every frame (the patch changes size with each pose) was the main TV cost.
+    // The patch sits in its top-left corner; the rest stays transparent.
+    const cw=Math.max(cv.width,f.w),ch=Math.max(cv.height,f.h);
+    if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;this.ctx=null;}
+    if(!this.out||this.out.width!==cw||this.out.height!==ch){this.out=new ImageData(cw,ch);this.out32=new Uint32Array(this.out.data.buffer);}
+    const out=this.out32;out.fill(0);
+    for(let k=0;k<this.n;k++){const c=this.cells[k];
       // Later actor / fog / VFX changed the cell: preserve engine's final pixel & depth order.
       if(frame.color[c.idx]!==c.proxy)continue;
-      const back=mixed(c.before,bg[c.idx],0),light=frame.light[c.idx];
-      for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const i=c.start+dy*f.w+dx;out[i]=mixed(f.color[i]||back,back,light);}
+      const back=mixed(c.before,bg[c.idx],0),light=frame.light[c.idx],row=(c.start/f.w)|0,o=c.start+row*(cw-f.w);
+      for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const i=c.start+dy*f.w+dx;out[o+dy*cw+dx]=mixed(f.color[i]||back,back,light);}
     }
-    cv.getContext('2d').putImageData(this.out,0,0);
+    (this.ctx||(this.ctx=cv.getContext('2d'))).putImageData(this.out,0,0);
     if(!this.box){const r=this.base.getBoundingClientRect(),pr=this.base.parentElement.getBoundingClientRect(),s=Math.min(r.width/frame.w,r.height/frame.h);this.box={s,x:r.left-pr.left+(r.width-frame.w*s)/2,y:r.top-pr.top+(r.height-frame.h*s)/2};}
-    const {s,x,y}=this.box;Object.assign(cv.style,{display:'block',width:`${this.lw*s}px`,height:`${this.lh*s}px`,transform:`translate(${x+this.x*s}px,${y+this.y*s}px)`});
+    // Style is written only when it changes
+    const {s,x,y}=this.box,st=cv.style,w=`${cw/S*s}px`,h=`${ch/S*s}px`,tr=`translate(${x+this.x*s}px,${y+this.y*s}px)`;
+    if(st.display!=='block')st.display='block';if(this._w!==w)st.width=this._w=w;if(this._h!==h)st.height=this._h=h;if(this._tr!==tr)st.transform=this._tr=tr;
   }
 }
 
@@ -151,7 +158,7 @@ export class NpcDetail extends PaladinDetail {
     this.y=Math.round(n.y)-this.lh+2-frame.oy;
     if(this.x>=frame.w||this.y>=frame.h||this.x+this.lw<=0||this.y+this.lh<=0)return false;
     for(const c of a.cells){const x=this.x+c.i,y=this.y+c.j;if(x<0||y<0||x>=frame.w||y>=frame.h)continue;
-      const idx=y*frame.w+x;this.cells.push({idx,start:c.start,before:frame.color[idx],proxy:c.proxy});frame.color[idx]=c.proxy;
+      const idx=y*frame.w+x;this.addCell(idx,c.start,frame.color[idx],c.proxy);frame.color[idx]=c.proxy;
     }
     this.active=true;return true;
   }
@@ -189,7 +196,7 @@ export class VaelgorDetail extends PaladinDetail {
     this.x=x;this.y=y;this.lw=lw;this.lh=lh;
     for(let j=0;j<lh;j++)for(let i=0;i<lw;i++){
       const start=j*S*f.w+i*S;let proxy=0;for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){const c=f.color[start+dy*f.w+dx];if(c)proxy=c;}
-      if(!proxy)continue;const idx=(y+j)*frame.w+x+i;proxy=f.color[start+f.w+1]||proxy;this.cells.push({idx,start,before:frame.color[idx],proxy});frame.color[idx]=proxy;const glow=f.light[start+f.w+1];if(glow)frame.light[idx]=glow;
+      if(!proxy)continue;const idx=(y+j)*frame.w+x+i;proxy=f.color[start+f.w+1]||proxy;this.addCell(idx,start,frame.color[idx],proxy);frame.color[idx]=proxy;const glow=f.light[start+f.w+1];if(glow)frame.light[idx]=glow;
     }
     this.active=true;return true;
   }

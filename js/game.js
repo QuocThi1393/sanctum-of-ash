@@ -76,6 +76,7 @@ function stampStairs(f) {
 
 const VIEW_W = 480;
 const VIEW_H = 270;
+const BOSS_SOFT_HIT = hex("#c9a27e"); // Low graphics: the warm light a hit boss is tinted with
 
 // Difficulty tuning — change these numbers to make the game easier or harder.
 const DIFF = {
@@ -1516,8 +1517,9 @@ export class Game {
         const dx=pr.x-oldX,dy=pr.y-oldY,t=Math.max(0,Math.min(1,((p.x-oldX)*dx+(p.y-8-oldY)*dy)/(dx*dx+dy*dy||1)));
         if (Math.hypot(p.x-oldX-t*dx,p.y-8-oldY-t*dy) <= pr.r + 6) {
           this.damagePlayer(pr.dmg,pr.frostRay===true);
-          if(pr.mephArt&&(!this.devTest||this.devTest.hd))this.fx.spawn(FX_LIB.zapHit,{x:pr.x,y:pr.y,light:.6},.4);
-          if(pr.ignisBolt)this.fx.spawn(FX_LIB.smallExplosion,{x:pr.x,y:pr.y+6,light:.65},.8);
+          // Low graphics (TV): no impact burst for Mephisto's and Ignis' bolts
+          if(pr.mephArt&&!this.gfxLow&&(!this.devTest||this.devTest.hd))this.fx.spawn(FX_LIB.zapHit,{x:pr.x,y:pr.y,light:.6},.4);
+          if(pr.ignisBolt&&!this.gfxLow)this.fx.spawn(FX_LIB.smallExplosion,{x:pr.x,y:pr.y+6,light:.65},.8);
           remove = true;
         }
       }
@@ -1559,7 +1561,7 @@ export class Game {
       const st = this.pendingStrikes[i];
       if(st.ignisPillar && (!this.enemies.includes(st.owner)||st.owner.dormant||st.owner.hp<=0)){this.pendingStrikes.splice(i,1);continue;}
       st.t -= dt;
-      if(st.ignisPillar && !st.fxStarted && st.t<=.55){st.fxStarted=true;this.fx.spawn(FX_LIB.flamePillar,{x:st.x,y:st.y,seed:5,light:.8,height:100},3.3);}
+      if(st.ignisPillar && !st.fxStarted && st.t<=.55){st.fxStarted=true;this.fx.spawn(FX_LIB.flamePillar,{x:st.x,y:st.y,seed:5,light:.8,height:100},this.gfxLow?1.6:3.3);}
       if (st.t <= 0) {
         if (st.sound === "fireball") sfx.fireball();
         else if (st.sound === "lightning") sfx.lightning();
@@ -2446,6 +2448,9 @@ export class Game {
         const rig = MONSTER_RIG[e.sprite] || {};
         const fly = (frostNew||fiendNew) ? 6 : (rig.fly ? rig.fly + Math.round(Math.sin(performance.now() / 300 + e.x) * 1.5) : 0);
 
+        // Low graphics (TV): a boss that is hit lights up softly instead of turning white
+        const softHit=this.gfxLow&&e.boss&&e.flashT>0,hitT=e.flashT;
+        if(softHit){e.flashT=0;if(!tint)tint=BOSS_SOFT_HIT;}
         const vaelStart=this.devTest&&e.boss?performance.now():0;
         const vaelHD=(!this.devTest||this.devTest.hd)&&((e.kind==='boss_vaelgor'&&drawVaelgorTV(frame,e,tint))||(e.kind==='boss_malakor'&&drawMalakorLive(frame,e,tint))||(e.kind==='boss_ignis'&&drawIgnisLive(frame,e,tint))||(e.kind==='boss_meshifto'&&drawMephistoLive(frame,e,tint))||(e.kind==='boss_beast'&&drawBeastLive(frame,e,tint)));
         if(vaelHD && this.devTest) this.devTest.hdMs+=performance.now()-vaelStart;
@@ -2475,6 +2480,7 @@ export class Game {
             yOff: eAnim * (rig.fly ? -1 : 1) + floatY,
           });
         }
+        if(softHit)e.flashT=hitT;
 
         if (!e.boss && e.hp < e.maxHp) {
           const bw = 16;
