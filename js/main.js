@@ -47,6 +47,9 @@ skillAtlas.src = "assets/menu/skills.png";
 
 // ---------- TV and input mode (keyboard + mouse, or gamepad: on-screen key names follow the one in use) ----------
 const IS_TV = /SanctumTV/.test(navigator.userAgent) || new URLSearchParams(location.search).has("tv");
+// Phone or tablet (a touch screen is the main pointer): on-screen controls, compact HUD, Low graphics
+const IS_TOUCH = !IS_TV && matchMedia("(pointer: coarse)").matches;
+if (IS_TOUCH) document.body.classList.add("touch");
 const uiPrefs = { big: "auto", labels: "auto", gfx: "auto", fps: "off" }; // big: auto | on | off · labels: auto | xbox | ps · gfx: auto | high | low · fps: off | on
 try { Object.assign(uiPrefs, JSON.parse(localStorage.getItem("soa_ui")) || {}); } catch { /* storage unavailable */ }
 let padMode = false;
@@ -175,6 +178,7 @@ const game = new Game(canvas, minimap, {
     }
     setText("hp-val", `${Math.ceil(player.hp)}/${stats.maxHp}`);
     setText("mp-val", `${Math.floor(player.mp)}/${stats.maxMp}`);
+    if (IS_TOUCH) syncTouch(player);
     setText("btn-hp-pot", `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`);
     const qt = player.quest === "active" ? "Nhiệm vụ: tìm Búa vàng của thợ rèn"
       : player.quest === "have" ? "Nhiệm vụ: đem Búa vàng về cho Thợ Rèn" : "";
@@ -842,7 +846,7 @@ function startGame(classId, continueSave) {
   hud.style.display = "block";
   game.startClass(classId, { continueSave });
   const L = padL();
-  showToast(padMode
+  showToast(IS_TOUCH && !padMode ? "Cần gạt trái: di chuyển · Giữ nút Đánh · Q/E/R/Lướt quanh nút Đánh · F: nhặt/nói chuyện · Chạm quả cầu: uống bình" : padMode
     ? `Cần trái đi · ${L.RT} đánh · ${L.X}/${L.Y}/${L.B} kỹ năng · ${L.LT} lướt · ${L.A} nhặt/nói chuyện · ${L.START} túi đồ · ${L.BACK} kỹ năng`
     : "WASD di chuyển · Chuột trái đánh · Q/E/R/Shift kỹ năng · F nhặt/mở · K bảng kỹ năng", "#ffd452");
   if (!continueSave) {
@@ -1113,7 +1117,7 @@ function applyBigUi() {
 // Graphics mode: TV starts on Low, a PC on High
 function applyGfx() {
   if(game.devTest)return game.gfxLow;
-  const low = uiPrefs.gfx === "low" || (uiPrefs.gfx === "auto" && IS_TV);
+  const low = uiPrefs.gfx === "low" || (uiPrefs.gfx === "auto" && (IS_TV || IS_TOUCH));
   game.setGfx(low);
   document.body.classList.toggle("gfx-low", low); // e.g. the skill button glows without pulsing
   return low;
@@ -1468,7 +1472,7 @@ function padLoop(now) {
   const st = pad.poll(dt);
   if (st && st.held.size) lastPadAt = now;
   if (st && st.active && (!padMode || st.family !== padFam)) setPadMode(true, st.family);
-  game.pad.active = !!st && padMode;
+  game.pad.active = (!!st && padMode) || (IS_TOUCH && !padMode); // touch: same auto-aim as a gamepad
   if (st && padMode) routePad(st, dt);
   requestAnimationFrame(padLoop);
 }
@@ -1525,6 +1529,142 @@ function routePad(st, dt) {
   } else campHold = 0;
 }
 requestAnimationFrame(padLoop);
+
+// ---------- Phone / tablet: touch controls ----------
+// Left half: a stick that appears where the thumb lands. Bottom right: Đánh (hold), Q / E / R / Lướt around it, F.
+// Attacks and skills aim at the nearest enemy, like a gamepad. Tapping an orb drinks a potion.
+const TC_LABEL = { basic: "Đánh", q: "Q", e: "E", r: "R", dash: "Lướt" };
+const tcBtns = [...document.querySelectorAll("#touch-ui [data-sk]")];
+let tcSig = "";
+function syncTouch(player) {
+  const sig = player.cls.id + ":" + Object.entries(player.skillLv || {}).join(",");
+  if (sig !== tcSig) {
+    tcSig = sig;
+    for (const b of tcBtns) {
+      const k = b.dataset.sk, sk = player.cls.skills[k];
+      b.classList.toggle("locked", !(player.skillLv[k] || 0));
+      b.innerHTML = `${skillArt(player.cls.id, k)}<span class="tc-cd"></span><em>${TC_LABEL[k]}</em>`;
+      b.title = sk ? sk.name : "";
+    }
+  }
+  for (const b of tcBtns) {
+    const cd = player.cooldowns[b.dataset.sk] || 0, el = b.querySelector(".tc-cd");
+    const txt = cd > 0.05 ? cd.toFixed(1) : "";
+    if (el && el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? "flex" : "none"; }
+  }
+  setText("tc-pts", player.skillPoints > 0 ? String(player.skillPoints) : "");
+  setText("tc-hp-pots", String(player.hpPotions));
+  setText("tc-mp-pots", String(player.mpPotions));
+  setText("set-auto-hp", `Máu: ${player.autoHp ? player.autoHp + "%" : "Tắt"}`);
+  setText("set-auto-mp", `Mana: ${player.autoMp ? player.autoMp + "%" : "Tắt"}`);
+  hudEl("tc-f").classList.toggle("hot", hudEl("prompt-banner").style.display === "block");
+  const m = document.getElementById("tc-mute").firstChild, icon = sfx.muted ? "🔇" : "🔊";
+  if (m.nodeValue !== icon) m.nodeValue = icon;
+}
+if (IS_TOUCH) {
+  const zone = document.getElementById("tc-zone"), joy = document.getElementById("tc-joy"), knob = document.getElementById("tc-knob");
+  const JR = 46; // how far the knob travels, px
+  let joyId = null, ox = 0, oy = 0;
+  const setMove = (x, y) => {
+    game.pad.move = { x, y };
+    if (Math.hypot(x, y) > 0.3) game.pad.lastMoveAng = Math.atan2(y, x);
+  };
+  const findTouch = (list) => { for (const t of list) if (t.identifier === joyId) return t; return null; };
+  const moveKnob = (t) => {
+    let dx = t.clientX - ox, dy = t.clientY - oy;
+    const len = Math.hypot(dx, dy);
+    if (len > JR) { dx *= JR / len; dy *= JR / len; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    if (len < 6) setMove(0, 0);
+    else setMove(dx / JR, dy / JR);
+  };
+  const joyEnd = (ev) => {
+    if (joyId === null || !findTouch(ev.changedTouches)) return;
+    ev.preventDefault();
+    joyId = null;
+    setMove(0, 0);
+    knob.style.transform = "";
+    joy.style.left = joy.style.top = "";
+    joy.classList.remove("on");
+  };
+  zone.addEventListener("touchstart", (ev) => {
+    ev.preventDefault();
+    if (joyId !== null) return;
+    const t = ev.changedTouches[0], r = zone.getBoundingClientRect();
+    joyId = t.identifier;
+    ox = Math.max(r.left + 58, Math.min(r.right - 58, t.clientX));
+    oy = Math.max(r.top + 58, Math.min(r.bottom - 58, t.clientY));
+    joy.style.left = `${ox - r.left}px`;
+    joy.style.top = `${oy - r.top}px`;
+    joy.classList.add("on");
+    moveKnob(t);
+  }, { passive: false });
+  zone.addEventListener("touchmove", (ev) => {
+    const t = findTouch(ev.changedTouches);
+    if (!t) return;
+    ev.preventDefault();
+    moveKnob(t);
+  }, { passive: false });
+  zone.addEventListener("touchend", joyEnd, { passive: false });
+  zone.addEventListener("touchcancel", joyEnd, { passive: false });
+
+  for (const b of tcBtns) {
+    const k = b.dataset.sk;
+    b.addEventListener("touchstart", (ev) => {
+      ev.preventDefault();
+      b.classList.add("down");
+      if (game.state !== "playing") return;
+      if (k === "basic") game.pad.attack = true;
+      game.useSkill(k);
+    }, { passive: false });
+    const up = (ev) => {
+      ev.preventDefault();
+      b.classList.remove("down");
+      if (k === "basic") game.pad.attack = false;
+    };
+    b.addEventListener("touchend", up, { passive: false });
+    b.addEventListener("touchcancel", up, { passive: false });
+  }
+  document.getElementById("tc-f").addEventListener("touchstart", (ev) => {
+    ev.preventDefault();
+    if (game.state === "playing") game.interact();
+  }, { passive: false });
+  for (const [k, sel] of [["hp", ".orb-hp"], ["mp", ".orb-mp"]]) {
+    document.querySelector(sel).addEventListener("touchstart", (ev) => {
+      ev.preventDefault();
+      if (game.state === "playing") game.usePotion(k);
+    }, { passive: false });
+  }
+  for (const b of document.querySelectorAll("#tc-top [data-click]")) {
+    b.addEventListener("click", () => document.getElementById(b.dataset.click).click());
+  }
+  document.getElementById("set-auto-hp").addEventListener("click", () => document.getElementById("btn-hp-auto").click());
+  document.getElementById("set-auto-mp").addEventListener("click", () => document.getElementById("btn-mp-auto").click());
+  document.getElementById("cs-skip").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    cutsceneInput("skip");
+  });
+  // Button names without keyboard keys ("Đóng [I / Esc]" → "Đóng")
+  for (const el of document.querySelectorAll("[data-kb]")) {
+    el.dataset.kb = el.dataset.kb.replace(/\s*\[[^\]]*\]\s*/g, " ").trim();
+    if (!padMode) el.textContent = el.dataset.kb;
+  }
+  const hint = document.querySelector("#cutscene .cs-hint");
+  hint.dataset.kb = hint.textContent = "Chạm màn hình: Tiếp";
+  // Full screen and sideways when a hero is picked (Android; an iPhone needs "Thêm vào MH chính" for full screen)
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest?.("[data-play]")) return;
+    if (matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches) return;
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation?.lock?.("landscape")).catch(() => {});
+  }, true);
+  // The phone's Back gesture closes a panel or asks to save and leave, instead of leaving the page
+  history.pushState({ soa: 1 }, "");
+  window.addEventListener("popstate", () => {
+    if (window.__tvBack()) history.pushState({ soa: 1 }, "");
+  });
+}
 
 // ---------- TV app: the remote's Back button ----------
 // Close a modal first; in gameplay ask to return to class selection. Only the class menu lets the app ask to exit.

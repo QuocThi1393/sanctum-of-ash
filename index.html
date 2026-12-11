@@ -2,7 +2,14 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0b0810" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sanctum of Ash" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/app/icon-180.png" />
   <title>Sanctum of Ash — Pixel Fantasy ARPG</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -29,6 +36,7 @@
       <div class="cs-dots"></div>
       <div class="cs-hint" data-kb="[Enter] Tiếp · [Esc] Bỏ qua" data-pad="[{A}] Tiếp · [{B}] Bỏ qua">[Enter] Tiếp · [Esc] Bỏ qua</div>
       <div class="cs-sub"><div class="cs-who"></div><div class="cs-text"></div></div>
+      <button class="btn-small touch-only" id="cs-skip">Bỏ qua ▶▶</button>
     </div>
 
     <!-- IN-GAME HUD -->
@@ -61,6 +69,24 @@
       <div id="quest-track" style="display:none;"></div>
       <div id="prompt-banner"></div>
 
+      <!-- PHONE / TABLET: touch controls (shown only with body.touch) -->
+      <div id="touch-ui">
+        <div id="tc-zone"><div id="tc-joy"><i id="tc-knob"></i></div></div>
+        <div id="tc-top">
+          <button class="tc-ico" data-click="btn-char">🎒<small>Túi</small></button>
+          <button class="tc-ico" data-click="btn-skill" id="tc-skill">✦<small>Kỹ năng</small><b id="tc-pts"></b></button>
+          <button class="tc-ico" data-click="btn-camp">⛺<small>Về trại</small></button>
+          <button class="tc-ico" data-click="btn-settings">⚙<small>Cài đặt</small></button>
+          <button class="tc-ico" data-click="btn-mute" id="tc-mute">🔊<small>Âm</small></button>
+        </div>
+        <button class="tc-btn tc-sk" data-sk="q"></button>
+        <button class="tc-btn tc-sk" data-sk="e"></button>
+        <button class="tc-btn tc-sk" data-sk="r"></button>
+        <button class="tc-btn tc-sk" data-sk="dash"></button>
+        <button class="tc-btn tc-atk" data-sk="basic"></button>
+        <button class="tc-btn tc-f" id="tc-f">F</button>
+      </div>
+
       <div class="hud-bottom">
         <div class="orb-wrap">
           <div class="orb orb-hp">
@@ -68,6 +94,7 @@
             <div class="orb-gloss"></div>
             <div class="orb-val" id="hp-val">100/100</div>
           </div>
+          <span class="tc-pots" id="tc-hp-pots"></span>
           <button class="btn-small" id="btn-hp-pot">[1] Máu: 3</button>
           <button class="btn-small btn-auto" id="btn-hp-auto" title="Tự uống bình máu khi máu dưới mức này">Tự uống: 30%</button>
         </div>
@@ -86,6 +113,7 @@
             <div class="orb-gloss"></div>
             <div class="orb-val" id="mp-val">100/100</div>
           </div>
+          <span class="tc-pots" id="tc-mp-pots"></span>
           <button class="btn-small" id="btn-mp-pot">[2] Mana: 2</button>
           <button class="btn-small btn-auto" id="btn-mp-auto" title="Tự uống bình mana khi mana dưới mức này">Tự uống: 20%</button>
         </div>
@@ -222,6 +250,8 @@
         <div class="seg" id="set-fps"><button data-v="off">Tắt</button><button data-v="on">Bật</button></div></div>
       <div class="set-row"><span>Cỡ chữ giao diện</span>
         <div class="seg" id="set-big"><button data-v="off">Thường</button><button data-v="on">Lớn</button></div></div>
+      <div class="set-row touch-only"><span>Tự uống bình</span>
+        <div class="seg"><button id="set-auto-hp">Máu: 30%</button><button id="set-auto-mp">Mana: 20%</button></div></div>
       <div class="set-row"><span>Tên nút tay cầm</span>
         <div class="seg" id="set-labels"><button data-v="auto">Tự nhận</button><button data-v="xbox">Xbox</button><button data-v="ps">PlayStation</button></div></div>
       <div class="set-row"><span>Thành tựu</span>
@@ -289,5 +319,6 @@
   </div>
 
   <script type="module" src="js/main.js"></script>
+  <div id="rotate-hint"><div><div class="rot-ico">📱↻</div>Xoay ngang điện thoại để chơi</div></div>
 </body>
 </html>

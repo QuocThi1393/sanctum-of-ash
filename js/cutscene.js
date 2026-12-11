@@ -8,7 +8,7 @@ const FADE_MS = 900;          // cross-fade between pictures
 
 let root = null, imgs = [], subWho, subText, dots;
 let slides = [], idx = -1, typed = 0, typeT = 0, holdT = 0, raf = 0, last = 0, done = null, active = false, front = 0;
-let opts = {}, voice = null, voiceDone = true;
+let opts = {}, voice = null, voiceDone = true, voiceEl = null; // one element for every line: an iPhone lets it play again once a tap started it
 
 function build() {
   if (root) return;
@@ -43,7 +43,8 @@ function showSlide(i) {
   stopVoice();
   if (s.voice) {
     voiceDone = false;
-    voice = new Audio(s.voice);
+    voice = voiceEl || (voiceEl = new Audio());
+    voice.src = s.voice;
     voice.volume = Math.max(0, Math.min(1, opts.voiceVolume ? opts.voiceVolume() : 1));
     voice.onended = voice.onerror = () => { voiceDone = true; };
     voice.play().catch(() => { voiceDone = true; });
