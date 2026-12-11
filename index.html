@@ -23,6 +23,14 @@
       </div>
     </div>
 
+    <!-- STORY CUTSCENE: pictures, typed subtitles (js/cutscene.js) -->
+    <div id="cutscene">
+      <img class="cs-img" alt=""><img class="cs-img" alt="">
+      <div class="cs-dots"></div>
+      <div class="cs-hint" data-kb="[Enter] Tiếp · [Esc] Bỏ qua" data-pad="[{A}] Tiếp · [{B}] Bỏ qua">[Enter] Tiếp · [Esc] Bỏ qua</div>
+      <div class="cs-sub"><div class="cs-who"></div><div class="cs-text"></div></div>
+    </div>
+
     <!-- IN-GAME HUD -->
     <div id="hud" style="display:none;">
       <div class="hud-top">
@@ -99,7 +107,6 @@
             Điểm Tiềm Năng: <b id="stat-points">0</b>
           </div>
           <div id="stat-list"></div>
-          <h3 class="title-heading">Danh hiệu</h3><div id="char-titles" class="title-list"></div>
           <h3 style="font-size:13px; color:#f4d27a; margin:12px 0 6px;">Đang Trang Bị</h3>
           <div id="equipped-list"></div>
         </div>
@@ -218,7 +225,7 @@
       <div class="set-row"><span>Tên nút tay cầm</span>
         <div class="seg" id="set-labels"><button data-v="auto">Tự nhận</button><button data-v="xbox">Xbox</button><button data-v="ps">PlayStation</button></div></div>
       <div class="set-row"><span>Thành tựu</span>
-        <div class="seg"><button id="btn-open-collection">Danh hiệu &amp; Unique</button></div></div>
+        <div class="seg"><button id="btn-open-collection">Bộ sưu tập</button></div></div>
       <p class="set-hint">Tay cầm: cần trái hoặc D-pad chọn, trái/phải để kéo thanh âm lượng.</p>
     </div>
 
@@ -237,14 +244,18 @@
     </div>
 
     <!-- UNIQUE COLLECTION (Cài đặt → Thành tựu): one of each Unique, shared by every hero on this device -->
-    <div class="modal" id="collection-modal" data-pad-first="#coll-titles button:not(:disabled), #coll-list button:not(:disabled)">
+    <div class="modal" id="collection-modal" data-pad-first="#coll-tabs button.on">
       <div class="modal-head">
-        <h2 class="modal-title">Thành Tựu & Danh Hiệu</h2>
+        <h2 class="modal-title">Bộ Sưu Tập</h2>
         <button class="btn-small" id="btn-close-collection" data-kb="Đóng [Esc]" data-pad="Đóng [{B}]">Đóng [Esc]</button>
       </div>
-      <div class="npc-sub"><span id="coll-count">Đã có 0/16</span><span>Chung cho mọi nhân vật · Unique cần cấp 15</span></div>
-      <section class="title-achievements"><h3 class="title-heading">Danh hiệu của nhân vật</h3><div id="coll-titles" class="title-list"></div></section>
-      <h3 class="title-heading">Bộ sưu tập Unique</h3><div class="inv-grid coll-list" id="coll-list"></div>
+      <div class="seg coll-tabs" id="coll-tabs"><button data-tab="unique" class="on">1 · Unique</button><button data-tab="cutscene">2 · Cutscene</button><button data-tab="title">3 · Danh hiệu</button></div>
+      <div id="coll-tab-unique">
+        <div class="npc-sub"><span id="coll-count">Đã có 0/16</span><span>Chung cho mọi nhân vật · Unique cần cấp 15</span></div>
+        <div class="inv-grid coll-list" id="coll-list"></div>
+      </div>
+      <div id="coll-tab-cutscene" style="display:none"><div id="coll-cuts" class="title-list"></div></div>
+      <div id="coll-tab-title" style="display:none"><div id="coll-titles" class="title-list"></div></div>
     </div>
 
     <!-- CAMP NPC TALK: portrait, one line, buttons -->

@@ -135,7 +135,7 @@ export class PaladinDetail {
 // Static high-resolution NPC artwork. Cached opaque cells, no weapon rotation or extra effects.
 const npcArt = new Map();
 if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
-  for (const [id, w, h] of [['smith',78,90],['merchant',66,81]]) {
+  for (const [id, w, h] of [['smith',78,90],['merchant',66,81],['elra',57,81],['mira',45,48],['garrick',72,83],['garrick_corpse',109,35]]) {
     load(`assets/sprites/${id}_hd.png`, im => {
       if (im.width !== w || im.height !== h) return;
       const sprite=scaleSprite(pixels(im,0,0,w,h),NPC_SCALE,S), cells=[];

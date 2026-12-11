@@ -73,8 +73,15 @@ Object.assign(TRACKS, {
              D6:2 C6 A5 F5:2 A5:2 | C6:2 A5 F5 C5:2 F5:2 | E5 G#5 B5 E6 D6:2 B5:2 | G#5:2 E5:2 B4:4`,
   },
 });
+// Story cutscenes: D minor lament, slow, soft harp-like arpeggio, no drums
+TRACKS.lament = {
+  bpm: 62, lead: "triangle", drums: false, arp: true, bass: "root", vol: 2.4,
+  chords: "Dm Bb F A Dm Gm A Dm",
+  melody: `A4:3 D5 F5:2 E5 D5 | D5:3 C5 Bb4:4 | A4:2 C5 F5 E5:2 D5 C5 | C#5:6 -:2 |
+           D5:2 F5 A5 G5:3 F5 | E5:2 D5 Bb4 G4:4 | A4:2 C#5:2 E5:2 G5 F5 | D5:6 -:2`,
+};
 // Each place has two versions; one is picked at random, and again every time a loop ends
-const GROUPS = { dungeon: ["dungeon", "dungeon2"], camp: ["camp", "camp2"], boss: ["boss", "boss2"] };
+const GROUPS = { dungeon: ["dungeon", "dungeon2"], camp: ["camp", "camp2"], boss: ["boss", "boss2"], story: ["lament"] };
 
 // Turn a track into a list of timed events for one loop
 function compile(tr) {

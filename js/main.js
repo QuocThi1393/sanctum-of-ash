@@ -11,6 +11,8 @@ import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO
 import { formatItemStats, itemLabel, itemTag, itemExtras, UNIQUES, SLOT_LABEL, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
 import { sfx } from "./audio.js";
 import { music } from "./music.js";
+import { playCutscene, cutsceneActive, cutsceneInput } from "./cutscene.js";
+import { INTRO, ENDING, END_A, END_B, CHOICE, CHAPTERS, GARRICK, MIRA_DRAWS, ELRA_IDLE, CORPSE_DONE, SMITH_IGNIS, EPILOGUE } from "./story.js";
 import { PadInput, PAD_LABELS } from "./gamepad.js";
 import { createFrame, clearFrame, createFx, composite } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
@@ -118,6 +120,8 @@ const game = new Game(canvas, minimap, {
       el.style.display = "none";
     }
   },
+  storyPage(n, text) { npcSay("journal", "page", text, [["Đóng"]], `Nhật ký Garrick · trang ${n}/4`); },
+  playEnding(after) { playEnding(after); },
   openNpc(id) {
     charModal.style.display = "none";
     skillModal.style.display = "none";
@@ -252,7 +256,6 @@ function renderCharModal() {
   const p = game.player;
   const st = game.getDerivedStats();
   document.getElementById("char-modal-title").textContent = `${p.cls.name} — Cấp ${p.level}`;
-  renderTitles("char-titles");
   document.getElementById("stat-points").textContent = p.statPoints;
   document.getElementById("inv-gold").textContent = p.gold;
   document.getElementById("inv-dust").textContent = p.dust || 0;
@@ -446,7 +449,8 @@ function renderSmith() {
 
 // ---------- Camp NPCs talk first: a portrait and one line, then the forge or the shop ----------
 const npcModal = document.getElementById("npc-modal");
-const NPC_NAME = { smith: "Thợ Rèn", merchant: "Thương Nhân" };
+const NPC_NAME = { smith: "Thợ Rèn", merchant: "Thương Nhân", elra: "Elra, Người Giữ Lửa", mira: "Mira", garrick: "Garrick",
+  garrick_corpse: "Garrick", journal: "Nhật ký Garrick" };
 const NPC_LINES = {
   smithHello: ["Lò đang đỏ lửa. Cần rèn gì thì đưa đây.", "Đồ tốt phải được chăm. Mang bột tới, ta làm cho sắc hơn.", "Hầm ngục dạo này dữ lắm, giữ cái mạng mà về nhé."],
   smithOffer: "Này, lữ khách! Hôm trước chạy trốn lũ quái, ta làm rơi cây búa vàng ở đâu đó trong hầm. Không có nó ta rèn chẳng ra hồn. Ngươi tìm giúp ta được không?",
@@ -464,7 +468,7 @@ const vnNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 function npcSay(id, face, text, buttons, reward = "") {
   document.getElementById("npc-portrait").src = `assets/npc/${id}_${face}.png`;
   document.getElementById("npc-name").textContent = NPC_NAME[id];
-  document.getElementById("npc-text").textContent = `"${text}"`;
+  document.getElementById("npc-text").textContent = text.startsWith("(") ? text : `"${text}"`;
   const rw = document.getElementById("npc-reward");
   rw.textContent = reward;
   rw.style.display = reward ? "" : "none";
@@ -491,10 +495,123 @@ function openShop(id) {
     renderMerchant();
   }
 }
+// ---------- Story: Lời Kể Bên Tàn Lửa (text in js/story.js) ----------
+// A cutscene freezes the game, plays the story music, then puts back what was playing
+function playStory(slides, onEnd) {
+  const prev = game.state;
+  game.state = "cutscene";
+  game.keys.clear();
+  game.mouse.down = false;
+  game.pad.attack = false;
+  for (const m of document.querySelectorAll(".modal")) m.style.display = "none";
+  music.play("story");
+  playCutscene(slides, () => {
+    if (game.state === "cutscene") game.state = prev === "cutscene" ? "playing" : prev;
+    game.lastTime = performance.now();
+    if (game.state === "menu") { music.wanted = null; music.fadeOut(); }
+    else music.play(game.floor && game.floor.floorNum > 0 ? "dungeon" : "camp");
+    onEnd?.();
+  }, { voiceVolume: () => (sfx.muted ? 0 : sfx.vol.master * sfx.vol.sfx) });
+}
+// The last chapter: Elra's confession, the choice, then that ending (once per hero)
+function playEnding(after) {
+  playStory(ENDING, () => {
+    if (game.player.story.ending) return after?.();
+    npcSay("elra", "stern", CHOICE.text, [[CHOICE.tear, () => finishEnding("B", after)], [CHOICE.keep, () => finishEnding("A", after)]]);
+  });
+}
+function finishEnding(choice, after) {
+  game.storyEnd(choice);
+  playStory(choice === "A" ? END_A : END_B, () => {
+    if (after) return after();
+    if (game.floor && game.floor.floorNum === 0) game.loadFloor(0); // who stays at the fire changes
+  });
+}
+// Elra tells chapter n line by line; the last line pays that part of the contract
+function tellChapter(n, i = 0) {
+  const ch = CHAPTERS[n], last = i === ch.lines.length - 1;
+  npcSay("elra", ch.face[i] || "neutral", ch.lines[i], last
+    ? [["Nhận tiền", () => {
+        game.storyHeard(n);
+        if (n === 1) npcSay("garrick", "grim", GARRICK.leave, [["Đóng"]]);
+      }]]
+    : [["Để sau"], ["Nghe tiếp", () => tellChapter(n, i + 1)]],
+    last ? `Tiền công đợt ${n}: +${vnNum(ch.gold)} vàng` : "");
+}
+// Returns true when id is one of the story characters (handled here)
+function talkStory(id) {
+  const st = game.player.story;
+  if (!st) return false;
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  const epilogue = (who, face) => {
+    if (st.gate && !st.gateHeard) {
+      st.gateHeard = true;
+      game.saveGame();
+      return npcSay(who, face, EPILOGUE.hell, [["Đóng"]]);
+    }
+    if (!st.gate) return npcSay(who, face, EPILOGUE.gate, [["Đóng"]]);
+    return npcSay(who, face, st.ending === "A" ? EPILOGUE.idleA : EPILOGUE.idleB, [["Đóng"]]);
+  };
+  if (id === "elra") {
+    const due = game.storyDue();
+    if (due >= 1 && due <= 3) tellChapter(due);
+    else if (due === 4) npcSay("elra", "stern", "Ngươi đã hạ Mephisto. Ngồi xuống. Đến lúc nghe chương cuối.", [["Để sau"], ["Nghe", () => playEnding()]]);
+    else if (st.ending === "A") epilogue("elra", "broken");
+    else npcSay("elra", "neutral", pick(ELRA_IDLE), [["Đóng"]]);
+    return true;
+  }
+  if (id === "mira") {
+    if (st.ending === "B") epilogue("mira", "neutral");
+    else npcSay("mira", "sad", `(Mira không nói. Cô đang vẽ ${MIRA_DRAWS[Math.min(3, st.heard)]} trên tro.)`, [["Đóng"]]);
+    return true;
+  }
+  if (id === "garrick") {
+    npcSay("garrick", "neutral", pick(GARRICK.hello), [["Đóng"]]);
+    return true;
+  }
+  if (id === "garrick_corpse") {
+    if (st.badge) npcSay("garrick", "grim", `(${CORPSE_DONE})`, [["Đóng"]]);
+    else npcSay("garrick", "grim", "(Garrick nằm dựa vào tường. Tay ông còn nắm một trang nhật ký và chiếc huy hiệu cũ.)",
+      [["Để yên"], ["Lấy nhật ký và huy hiệu", () => game.storyLootCorpse()]]);
+    return true;
+  }
+  return false;
+}
+// Bộ sưu tập → Cutscene: the opening is always there; each ending once some hero on this device has seen it
+function renderCutsceneList() {
+  const root = document.getElementById("coll-cuts"), seen = game.meta.cutscenes || {};
+  root.textContent = "";
+  const rows = [["Mở đầu — Lời thuê", "5 tranh · Elra thuê lính đánh thuê", true, INTRO],
+    ["Kết thúc — Giữ hợp đồng", "Chọn giao bốn mảnh ấn", !!seen.endA, [...ENDING, ...END_A]],
+    ["Kết thúc — Xé hợp đồng", "Chọn không giao ấn", !!seen.endB, [...ENDING, ...END_B]]];
+  for (const [name, sub, open, slides] of rows) {
+    const row = document.createElement("div");
+    row.className = "title-row" + (open ? "" : " title-locked");
+    row.innerHTML = `<div><b></b><small></small></div>`;
+    row.querySelector("b").textContent = name;
+    row.querySelector("small").textContent = open ? sub : "Chưa xem";
+    const b = document.createElement("button");
+    b.className = "btn-small";
+    b.textContent = open ? "Xem" : "Chưa mở";
+    b.disabled = !open;
+    b.addEventListener("click", () => playStory(slides, () => { collTab = "cutscene"; renderCollection(); collModal.style.display = "block"; }));
+    row.appendChild(b);
+    root.appendChild(row);
+  }
+}
+
 // What the smith or the merchant says depends on the Búa vàng quest
 function talkTo(id) {
+  if (talkStory(id)) return;
   const q = game.player.quest;
   const shop = () => openShop(id);
+  const st = game.player.story;
+  if (id === "smith" && st && st.heard >= 3 && !st.smithTold) {
+    st.smithTold = true;
+    game.saveGame();
+    const key = q === "returned" ? "returned" : q === "sold" ? "sold" : "other";
+    return npcSay("smith", key === "sold" ? "angry" : "neutral", SMITH_IGNIS[key], [["Đóng"], ["Rèn đồ", shop]]);
+  }
   if (id === "smith") {
     if (q === "none") return npcSay("smith", "neutral", NPC_LINES.smithOffer, [["Để sau", shop], ["Nhận nhiệm vụ", () => { game.acceptQuest(); shop(); }]]);
     if (q === "active") return npcSay("smith", "neutral", NPC_LINES.smithWaiting, [["Đóng"], ["Rèn đồ", shop]]);
@@ -535,8 +652,12 @@ function renderTitles(id){
   btn.addEventListener("click",()=>{if(game.equipTitle(equipped?null:key)&&id==="coll-titles")renderTitles(id);});row.appendChild(btn);root.appendChild(row);
  }
 }
+let collTab = "unique";
 function renderCollection() {
- renderTitles("coll-titles");
+  for (const b of document.querySelectorAll("#coll-tabs button")) b.classList.toggle("on", b.dataset.tab === collTab);
+  for (const t of ["unique", "cutscene", "title"]) document.getElementById("coll-tab-" + t).style.display = t === collTab ? "" : "none";
+  renderTitles("coll-titles");
+  renderCutsceneList();
   const st = game.collectionStatus();
   const list = document.getElementById("coll-list");
   list.innerHTML = "";
@@ -725,9 +846,17 @@ function startGame(classId, continueSave) {
     ? `Cần trái đi · ${L.RT} đánh · ${L.X}/${L.Y}/${L.B} kỹ năng · ${L.LT} lướt · ${L.A} nhặt/nói chuyện · ${L.START} túi đồ · ${L.BACK} kỹ năng`
     : "WASD di chuyển · Chuột trái đánh · Q/E/R/Shift kỹ năng · F nhặt/mở · K bảng kỹ năng", "#ffd452");
   if (!continueSave) {
-    showToast("Bạn có 1 điểm kỹ năng: hãy học kỹ năng đầu tiên!", "#9fe08a");
-    skillModal.style.display = "block";
-    renderSkillModal();
+    const firstSkill = () => {
+      showToast("Bạn có 1 điểm kỹ năng: hãy học kỹ năng đầu tiên!", "#9fe08a");
+      skillModal.style.display = "block";
+      renderSkillModal();
+    };
+    const st = game.player.story;
+    if (st && !st.intro) {
+      st.intro = true;
+      game.saveGame();
+      playStory(INTRO, firstSkill);
+    } else firstSkill();
   }
 }
 
@@ -841,6 +970,13 @@ window.addEventListener("keydown", (ev) => {
   // On Android TV a gamepad's D-pad / A can also arrive as arrow / Enter keys: the gamepad loop already used them
   if (nav && performance.now() - lastPadAt < 250) {
     ev.preventDefault();
+    return;
+  }
+  if (cutsceneActive()) {
+    ev.preventDefault();
+    if (ev.repeat) return;
+    if (ev.code === "Escape" || ev.code === "Backspace") cutsceneInput("skip");
+    else if (nav === "enter" || ev.code === "Space" || ev.code === "KeyF" || ev.code === "KeyJ") cutsceneInput("next");
     return;
   }
   game.keys.add(ev.code);
@@ -1075,9 +1211,11 @@ document.getElementById("btn-char-settings").addEventListener("click", () => {
 document.getElementById("btn-close-settings").addEventListener("click", () => (settingsModal.style.display = "none"));
 document.getElementById("btn-open-collection").addEventListener("click", () => {
   settingsModal.style.display = "none";
+  collTab = "unique";
   renderCollection();
   collModal.style.display = "block";
 });
+for (const b of document.querySelectorAll("#coll-tabs button")) b.addEventListener("click", () => { collTab = b.dataset.tab; renderCollection(); });
 document.getElementById("btn-close-collection").addEventListener("click", () => (collModal.style.display = "none"));
 applyBigUi();
 applyGfx();
@@ -1337,6 +1475,13 @@ function padLoop(now) {
 function routePad(st, dt) {
   const P = st.pressed;
   const gp = game.pad;
+  if (cutsceneActive()) {
+    gp.move = { x: 0, y: 0 };
+    gp.attack = false;
+    if (P.has("A")) cutsceneInput("next");
+    else if (P.has("B") || P.has("START")) cutsceneInput("skip");
+    return;
+  }
   if (game.state === "dialog") {
     gp.move = { x: 0, y: 0 };
     gp.attack = false;
@@ -1384,6 +1529,10 @@ requestAnimationFrame(padLoop);
 // ---------- TV app: the remote's Back button ----------
 // Close a modal first; in gameplay ask to return to class selection. Only the class menu lets the app ask to exit.
 window.__tvBack = () => {
+  if (cutsceneActive()) {
+    cutsceneInput("skip");
+    return true;
+  }
   if (game.state === "dialog") {
     endBossDialog();
     return true;

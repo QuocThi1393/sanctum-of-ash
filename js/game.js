@@ -21,13 +21,14 @@ import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
 import { FxManager, FX_LIB } from "./fxManager.js";
 import { HERO_SPRITES, MONSTER_SPRITES, PROP_SPRITES, drawCompiledSprite, drawHeldWeapon, swingAngle, HERO_RIG, MONSTER_RIG, DROP_ICONS, loadDropIcons, NPC_SPRITES, NPC_RIG } from "./sprites.js";
-import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust } from "./loot.js";
+import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust, makeStoryUnique } from "./loot.js";
 import { sfx } from "./audio.js";
 import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
 import { painterFor } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
 import { PaladinDetail, NpcDetail, VaelgorDetail } from "./paladinDetail.js";
+import { newStory, CHAPTERS, BOSS_STORY, PAGES } from "./story.js";
 import { loadVaelgorTV, drawVaelgorTV, duration as vaelDuration, vaelgorTVReady } from "./vaelgorTV.js";
 
 // The camp painted with pixelcore (assets/camp/camp.png, the size of the camp map): once loaded it replaces the
@@ -184,6 +185,7 @@ export class Game {
     this.vaelgorDetail = null;
     this.devTest = null;
     this.npcDetails = {smith: new NpcDetail(canvas,"smith"), merchant: new NpcDetail(canvas,"merchant")};
+    for (const id of ["elra", "mira", "garrick", "garrick_corpse"]) this.npcDetails[id] = new NpcDetail(canvas, id); // story characters
 
     this.minimapCanvas = minimapCanvas;
     this.minimapCtx = minimapCanvas.getContext("2d");
@@ -226,7 +228,7 @@ export class Game {
     this.meta = Game.loadMeta(); // { hellUnlocked }
     this.lastSave = 0;
 
-    loadDropIcons([...ITEM_ICONS, "081_gold_coin", "031_red_health_potion", "032_blue_mana_potion", "quest_hammer"]);
+    loadDropIcons([...ITEM_ICONS, "081_gold_coin", "031_red_health_potion", "032_blue_mana_potion", "quest_hammer", "drop_journal_page"]);
     loadVfx();
   }
 
@@ -256,7 +258,7 @@ export class Game {
     const p = this.player;
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
-      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed", "unlockedTitles", "activeTitle"];
+      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed", "unlockedTitles", "activeTitle", "story"];
     const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared,
       hellUnlocked: this.hellUnlocked, hellCleared: this.hellCleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
@@ -312,6 +314,7 @@ export class Game {
       kills: 0,
       quest: "none", // Búa vàng: none (not taken) · active · have (carrying the hammer) · returned · sold
       greed: false,  // bought Price of Greed from the merchant
+      story: newStory(), // Lời Kể Bên Tàn Lửa: chapters heard, journal pages, ending (js/story.js)
       unlockedTitles: [], // activeTitle undefined until save migration
       stillT: 0,     // seconds without moving, attacking or being hit (The Amulet or Eternal)
       spearT: 0,     // Spear of Athena: seconds since the last sure crit
@@ -331,6 +334,7 @@ export class Game {
         const s = JSON.parse(localStorage.getItem(SAVE_PREFIX + classId));
         if (s && s.player) {
           Object.assign(this.player, s.player);
+          if (!s.player.story) this.player.story = { ...newStory(), intro: true }; // a save from before the story: no opening cutscene
           this.player.equipped = { weapon: null, armor: null, relic: null, relic2: null, ...s.player.equipped };
           this.highestFloor = s.highestFloor || 1;
           this.cleared = s.cleared ?? Math.max(0, Math.min(4, this.highestFloor - 1)); // older saves: reaching a floor means the boss before it fell
@@ -347,6 +351,7 @@ export class Game {
     }
 
     normalizeTitles(this.player);
+    this.player.story = { ...newStory(), ...this.player.story, pages: [...(this.player.story.pages || newStory().pages)] };
     const stats = this.getDerivedStats();
     this.player.hp = stats.maxHp;
     this.player.mp = stats.maxMp;
@@ -437,6 +442,7 @@ export class Game {
     this.player.x = this.floor.spawn.x;
     this.player.y = this.floor.spawn.y;
     resetPaladin(this.player);
+    this.placeStory(opts);
 
     // Populate ambient pixelfx
     if (this.floor.campfire) {
@@ -1039,7 +1045,7 @@ export class Game {
     if (kind === "hp") {
       if (p.hpPotions <= 0 || p.hp >= stats.maxHp) return;
       p.hpPotions--;
-      const heal = Math.round(stats.maxHp * POTION_RECOVERY * (stats.uq.has("medusa") ? 2 : 1));
+      const heal = Math.round(stats.maxHp * (POTION_RECOVERY * (stats.uq.has("medusa") ? 2 : 1) + (stats.uq.has("elra_lantern") ? 0.1 : 0)));
       p.hp = Math.min(stats.maxHp, p.hp + heal);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#4a0812", "#b81d38", "#ff687c", "#ffffff"] }, 0.8);
@@ -1047,7 +1053,7 @@ export class Game {
     } else {
       if (p.mpPotions <= 0 || p.mp >= stats.maxMp) return;
       p.mpPotions--;
-      const mana = Math.round(stats.maxMp * POTION_RECOVERY * (stats.uq.has("medusa") ? 2 : 1));
+      const mana = Math.round(stats.maxMp * (POTION_RECOVERY * (stats.uq.has("medusa") ? 2 : 1) + (stats.uq.has("elra_lantern") ? 0.1 : 0)));
       p.mp = Math.min(stats.maxMp, p.mp + mana);
       sfx.potion();
       this.fx.spawn(FX_LIB.collectBurst, { x: p.x, y: p.y - 8, palette: ["#081e4a", "#1c62d8", "#6cc4ff", "#ffffff"] }, 0.8);
@@ -1076,6 +1082,7 @@ export class Game {
     let mul = isCrit ? (stats.uq.has("apollo") ? 2.5 : 1.75) : 1; // The Apollo's arrow
     if (stats.uq.has("excalibur") && (e.boss || e.elite)) mul *= 1.3;
     if (p.nemeanT > 0) mul *= 1.3; // The Nemean Lion Pelt, after a dash
+    if (stats.uq.has("merc_badge")) mul *= 1.05; // Huy Hiệu Lính Đánh Thuê
     const dmg = Math.max(1, Math.round(rawDmg * (0.9 + Math.random() * 0.2) * mul * enemyDamageMul(e)));
     e.hp -= dmg;
     e.flashT = 0.1;
@@ -1219,6 +1226,23 @@ export class Game {
         else if (kind === "camp") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng về lửa trại đã mở!`);
         else this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng sang hầm kế tiếp đã mở!`);
       }
+      // Story: the boss's last words; Ma Khẩu opens the gate; Mephisto in Địa Ngục brings the souls home
+      const st = p.story;
+      if (this.difficulty === "normal" && BOSS_STORY[e.kind]?.last) {
+        setTimeout(() => {
+          if (this.state !== "playing") return;
+          this.state = "dialog"; this.talkTarget = null; this.mouse.down = false;
+          this.ui.showDialog?.({ name: e.name, lines: BOSS_STORY[e.kind].last, sprite: e.sprite });
+        }, 1100);
+      }
+      if (st && e.kind === "boss_beast" && !st.gate) {
+        st.gate = true;
+        if (grantTitle(p, "gate")) this.ui.toast?.("Mở danh hiệu Người Mở Cổng (+4% tốc chạy)", "#ffd94a");
+      }
+      if (st && e.kind === "boss_meshifto" && this.difficulty === "hell" && !st.souls) {
+        st.souls = true;
+        if (grantTitle(p, "souls")) this.ui.toast?.("Mở danh hiệu Người Đưa Linh Hồn Về", "#ffd94a");
+      }
       if (e.kind === "boss_beast" && !this.hellUnlocked) {
         this.hellUnlocked = true;
         this.meta.hellUnlocked = true;
@@ -1315,6 +1339,7 @@ export class Game {
       }
       if (dist < 10) {
         if (d.type === "gold") {
+          if (this.hasUq("merc_badge")) d.amount = Math.round(d.amount * 1.1); // Huy Hiệu Lính Đánh Thuê
           p.gold += d.amount;
           sfx.coin();
           this.fx.addText(p.x, p.y - 20, `+${d.amount}G`, "#ffd94a");
@@ -1326,6 +1351,8 @@ export class Game {
           p.mpPotions++;
           sfx.coin();
           this.fx.addText(p.x, p.y - 20, "+MP POT", "#6bc2ff");
+        } else if (d.type === "page") {
+          this.storyPage(d.page);
         } else if (d.type === "quest") {
           p.quest = "have";
           sfx.loot(true);
@@ -1430,6 +1457,10 @@ export class Game {
 
   usePortal(pt) {
     if (pt.kind === "end") {
+      if (this.difficulty === "normal" && this.player.story && !this.player.story.ending && this.ui.playEnding) {
+        this.ui.playEnding(() => this.endGame());
+        return;
+      }
       this.endGame();
       return;
     }
@@ -1823,7 +1854,8 @@ export class Game {
     this.talkTarget = e;
     this.mouse.down = false;
     this.ui.setPrompt?.("");
-    this.ui.showDialog?.({ name: e.name, lines: BOSS_LINES[e.kind] || ["..."], sprite: e.sprite });
+    const lines = (this.difficulty === "normal" && BOSS_STORY[e.kind]?.pre) || BOSS_LINES[e.kind] || ["..."];
+    this.ui.showDialog?.({ name: e.name, lines, sprite: e.sprite });
   }
 
   startBossFight() {
@@ -2106,7 +2138,7 @@ export class Game {
     const idx = p.inventory.findIndex((i) => i.uid === uid);
     if (idx === -1) return false;
     const item = p.inventory[idx];
-    if (item.rarity !== "unique" || this.meta.collection[item.uniqueId]) return false;
+    if (item.rarity !== "unique" || item.storyUnique || this.meta.collection[item.uniqueId]) return false;
     p.inventory.splice(idx, 1);
     this.meta.collection[item.uniqueId] = item;
     this.saveMeta();
@@ -2162,6 +2194,98 @@ export class Game {
     this.saveGame();this.pushHud(true);return true;
   }
 
+  // ---------- Story: Lời Kể Bên Tàn Lửa (js/story.js; each hero has their own) ----------
+  // Who sits at the camp fire, Garrick's journal page near the stairs, his body in the 4th Tầng Trên
+  placeStory(opts = {}) {
+    const st = this.player?.story, f = this.floor;
+    if (!st) return;
+    const block = (x, y) => { const c = (x / TILE) | 0, r = (y / TILE) | 0; if (f.grid[r * f.cols + c] >= 1 && f.grid[r * f.cols + c] <= 2) f.grid[r * f.cols + c] = 4; };
+    if (f.floorNum === 0) {
+      f.npcs = f.npcs.filter((n) => n.id === "garrick" ? !st.garrickGone : n.id === "elra" ? st.ending !== "B" : n.id === "mira" ? st.ending !== "A" : true);
+      for (const n of f.npcs) if (n.id === "elra" || n.id === "mira" || n.id === "garrick") block(n.x, n.y - 2);
+      return;
+    }
+    if (!opts.upper || this.difficulty !== "normal" || !f.stairs || f.floorNum > 4) return;
+    const n = f.floorNum, sx = f.stairs.x, sy = f.stairs.y;
+    if (n === 4) {
+      f.npcs = [{ id: "garrick_corpse", name: "Garrick", x: sx - 62, y: sy + 10 }];
+      block(sx - 62, sy + 8);
+    } else if (!st.pages[n - 1]) {
+      const ok = isWalkable(f, sx - 44, sy + 22, 4);
+      this.drops.push({ type: "page", page: n, x: ok ? sx - 44 : sx, y: sy + 22, bob: 0 });
+    }
+  }
+  // The chapter Elra still owes: 1–3 after each boss, 4 = the ending once Mephisto is down
+  storyDue() {
+    const st = this.player?.story;
+    if (!st) return 0;
+    if (st.heard < Math.min(3, this.cleared)) return st.heard + 1;
+    if (this.cleared >= 4 && !st.ending) return 4;
+    return 0;
+  }
+  // Elra finished a chapter: that part of the pay, and Garrick leaves after the first one
+  storyHeard(n) {
+    const p = this.player, st = p.story, ch = CHAPTERS[n];
+    if (!ch || st.heard >= n) return;
+    st.heard = n;
+    p.gold += ch.gold;
+    sfx.coin();
+    this.fx.addText(p.x, p.y - 24, `+${vnNum(ch.gold)} vàng`, "#ffd94a", true);
+    if (n === 1 && !st.garrickGone) {
+      st.garrickGone = true;
+      this.floor.npcs = (this.floor.npcs || []).filter((x) => x.id !== "garrick");
+    }
+    this.saveGame();
+    this.pushHud(true);
+  }
+  // A journal page picked up (1–3 on the floor, 4 from Garrick's body); all four give a title
+  storyPage(n) {
+    const st = this.player.story;
+    if (st.pages[n - 1]) return;
+    st.pages[n - 1] = true;
+    sfx.loot(true);
+    this.ui.storyPage?.(n, PAGES[n - 1]);
+    if (st.pages.every(Boolean) && grantTitle(this.player, "listener")) this.ui.toast?.("Mở danh hiệu Người Nghe Chuyện (+3% chí mạng)", "#ffd94a");
+    this.saveGame();
+  }
+  // Garrick's body: his last page and his badge
+  storyLootCorpse() {
+    const p = this.player, st = p.story;
+    if (st.badge) return false;
+    if (p.inventory.length >= 18) { this.ui.toast?.("Túi đồ đã đầy!"); return false; }
+    st.badge = true;
+    const it = makeStoryUnique("merc_badge");
+    it.uid = takeItemId();
+    p.inventory.push(it);
+    this.ui.toast?.(`Nhận ${it.name}`, "#ff3b3b");
+    this.storyPage(4);
+    this.pushHud(true);
+    return true;
+  }
+  // The choice at the end: "A" keep the contract (pay + Lưỡi Kiếm Thuê), "B" tear it (Kẻ Xé Khế Ước + Elra's lantern)
+  storyEnd(choice) {
+    const p = this.player, st = p.story;
+    if (st.ending) return;
+    st.ending = choice;
+    this.meta.cutscenes = { ...(this.meta.cutscenes || {}), ["end" + choice]: true };
+    this.saveMeta();
+    if (choice === "A") {
+      p.gold += 30000;
+      grantTitle(p, "hired");
+      this.ui.toast?.("+30.000 vàng · mở danh hiệu Lưỡi Kiếm Thuê (+6% Công)", "#ffd94a");
+    } else {
+      grantTitle(p, "oathbreaker");
+      const it = makeStoryUnique("elra_lantern");
+      it.uid = takeItemId();
+      if (p.inventory.length < 18) p.inventory.push(it);
+      else this.meta.collection.elra_lantern = it; // bag full: kept safe until there is room
+      this.ui.toast?.("Mở danh hiệu Kẻ Xé Khế Ước (+5% Máu, +5% Giáp) · nhận Đèn Lồng Của Elra", "#ffd94a");
+    }
+    sfx.levelUp();
+    this.saveGame();
+    this.pushHud(true);
+  }
+
   // ---------- Búa vàng quest (each hero has their own) ----------
   acceptQuest() {
     const p = this.player;
@@ -2197,6 +2321,9 @@ export class Game {
   // Marks over the camp NPCs: ! a quest to take, grey ? on it, gold ? the hammer is in the bag
   npcMarker(id) {
     const q = this.player && this.player.quest;
+    if (id === "elra") return this.storyDue() ? { ch: "!", col: "#ffd23f" } : null;
+    if (id === "garrick_corpse") return this.player.story.badge ? null : { ch: "!", col: "#ffd23f" };
+    if (id === "mira" || id === "garrick") return null;
     if (id === "smith") {
       if (q === "none") return { ch: "!", col: "#ffd23f" };
       if (q === "active") return { ch: "?", col: "#9c9c9c" };
@@ -2310,7 +2437,9 @@ export class Game {
     }
     if (!prompt) {
       const npc = this.nearestNpc();
-      if (npc) prompt = npc.id === "smith" ? "[F] Thợ Rèn — nâng cấp và rèn đồ" : "[F] Thương Nhân — mua bình, bán đồ";
+      if (npc) prompt = { smith: "[F] Thợ Rèn — nâng cấp và rèn đồ", merchant: "[F] Thương Nhân — mua bình, bán đồ",
+        elra: this.storyDue() ? "[F] Elra — nghe kể tiếp" : "[F] Elra", mira: "[F] Mira", garrick: "[F] Garrick",
+        garrick_corpse: this.player.story.badge ? "[F] Garrick" : "[F] Lục xác Garrick" }[npc.id] || `[F] ${npc.name}`;
     }
     if (!prompt) {
       const waiting = this.nearestDormantBoss();
@@ -2377,7 +2506,7 @@ export class Game {
       ...(this.beastDeath?[{kind:"beastDeath",y:this.beastDeath.y,ref:this.beastDeath}]:[]),
       ...(this.mephDeath?[{kind:"mephDeath",y:this.mephDeath.y,ref:this.mephDeath}]:[]),
       { kind: "player", y: this.player.y, ref: this.player },
-      ...(this.floor.npcs || []).flatMap((n) => [{ kind: "npc", y: n.y, ref: n }, { kind: "prop", y: n.propY, ref: n }]),
+      ...(this.floor.npcs || []).flatMap((n) => n.prop ? [{ kind: "npc", y: n.y, ref: n }, { kind: "prop", y: n.propY, ref: n }] : [{ kind: "npc", y: n.y, ref: n }]),
     ].sort((a, b) => a.y - b.y);
 
     const nowTick = (performance.now() / 320) | 0;
@@ -2537,7 +2666,7 @@ export class Game {
     const animIdx = ((performance.now() / 420) | 0) & 1;
     paint.rect(n.x - 8, n.y - 1, 16, 2, hex("#08060c"), 0.72);
     const detailed = this.npcDetails[n.id]?.drawStatic(frame,n) || false;
-    if (!detailed) drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
+    if (!detailed && spr) drawCompiledSprite(frame, spr, n.x, n.y, { animIdx });
     const mk = this.npcMarker(n.id);
     if (mk) this.drawMark(paint, n.x, n.y - (detailed ? this.npcDetails[n.id].lh : ((spr && spr[0] && spr[0].h) || 30)) - 12 + Math.round(Math.sin(performance.now() / 260)), mk);
     const rig = NPC_RIG[n.id];

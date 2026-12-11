@@ -186,6 +186,25 @@ export function generateItem(floor = 1, source = "mob", hell = false, opts = {})
   return buildItem({ name, slot, model: base, rarity: rarityKey, itemLv: lv, tier, lineRange: L.line, lines: LINE_COUNT[rarityKey] });
 }
 
+// Story Uniques: given by the story, never dropped, not in the 16-piece collection
+export const STORY_UNIQUES = [
+  { id: "merc_badge", name: "Huy Hiệu Lính Đánh Thuê", icon: "story/unique_mercenary_badge", slot: "relic", model: "Huy Hiệu Kỵ Sĩ", text: "+10% vàng nhặt được, +5% sát thương" },
+  { id: "elra_lantern", name: "Đèn Lồng Của Elra", icon: "story/unique_elra_lantern", slot: "relic", model: "Bùa Hộ Mệnh Đá", text: "Bình máu và bình mana hồi thêm 10% Máu/Mana tối đa" },
+];
+export function makeStoryUnique(id) {
+  const u = STORY_UNIQUES.find((x) => x.id === id);
+  const model = ITEM_BASES[u.slot].find((b) => b.name === u.model);
+  const it = buildItem({ name: u.name, slot: u.slot, model, rarity: "unique", itemLv: "U",
+    tier: ITEM_LEVELS.U.base[0] * RAR_MUL.unique, lineRange: ITEM_LEVELS.U.line, lines: LINE_COUNT.unique });
+  it.icon = u.icon;
+  it.dropIcon = model.icon;
+  it.uniqueId = u.id;
+  it.uqText = u.text;
+  it.reqLv = 1;
+  it.storyUnique = true;
+  return it;
+}
+
 // One of the 16 Unique items: fixed part ×4,6 × 2,2, three random lines ×5,5, its own Unique line
 export function makeUnique(id) {
   const u = UNIQUES.find((x) => x.id === id) || pick(UNIQUES);

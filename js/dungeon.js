@@ -124,6 +124,10 @@ export function generateFloor(floorNum, opts = {}) {
     const npcs = [
       { id: "smith", name: "Thợ Rèn", x: 12.5 * TILE, y: 10 * TILE, prop: "anvil", propX: 14.8 * TILE, propY: 10 * TILE },
       { id: "merchant", name: "Thương Nhân", x: 18.5 * TILE, y: 10 * TILE, prop: "crate", propX: 20.8 * TILE, propY: 10 * TILE },
+      // Story: Elra by the fire, Mira behind her, Garrick on the other side (the game hides whoever has left)
+      { id: "mira", name: "Mira", x: 19.2 * TILE, y: 14.1 * TILE },
+      { id: "elra", name: "Elra", x: 20.7 * TILE, y: 15.3 * TILE },
+      { id: "garrick", name: "Garrick", x: 25.6 * TILE, y: 15.4 * TILE },
     ];
     const portal = { x: 34 * TILE, y: 14.5 * TILE, targetFloor: 1, active: true };
     const torches = [

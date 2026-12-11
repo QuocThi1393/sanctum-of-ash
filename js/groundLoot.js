@@ -4,6 +4,7 @@ export function groundBounds(d) {
   if (d.type === 'gold') return [5, 5];
   if (d.type === 'hp_pot' || d.type === 'mp_pot') return [6, 8];
   if (d.type === 'quest') return [10, 10];
+  if (d.type === 'page') return [9, 9];
   const icon = d.item?.dropIcon || d.item?.icon || '';
   if (icon === '051_ruby_ring') return [6, 7];
   if (icon === '009_blue_orb_staff') return [8, 10];
@@ -63,6 +64,7 @@ export function groundSource(d, icons, props) {
   if (d.type === 'hp_pot') return icons['031_red_health_potion'] || props.hp_pot;
   if (d.type === 'mp_pot') return icons['032_blue_mana_potion'] || props.mp_pot;
   if (d.type === 'quest') return icons.quest_hammer || props.gear_drop;
+  if (d.type === 'page') return icons.drop_journal_page || props.gear_drop;
   return icons[d.item?.dropIcon || d.item?.icon] || props.gear_drop;
 }
 export function drawGroundLoot(frame, paint, drops, low, icons, props, rarities, draw, hex) {
@@ -73,7 +75,7 @@ export function drawGroundLoot(frame, paint, drops, low, icons, props, rarities,
     const yOff = Math.round(Math.sin(d.bob) * (d.type === 'gold' ? .65 : 1));
     const shadow = Math.max(4, Math.min(8,sprite.w - 1));
     paint.rect(d.x-shadow/2,d.y-1,shadow,2,hex('#08060c'),.6);
-    if (d.type === 'quest') {
+    if (d.type === 'quest' || d.type === 'page') { // Búa vàng, Garrick's journal: a gold beam
       const col = hex('#ffd23f');
       for (let h=2; h<40; h++) paint.dot(d.x,d.y-h,col,(1-h/40)*.6);
       if (!low) paint.glow(d.x,d.y-1,8,col,.35+.15*Math.sin(d.bob*1.6));
