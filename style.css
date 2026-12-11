@@ -1117,6 +1117,10 @@ body.touch .exp-fill { background-size: 106px 6px; }
 body.touch .exp-track { overflow: visible; }
 body.touch .exp-text { inset: auto 0 auto 0; top: -13px; }
 body.touch #cutscene .cs-hint { right: 120px; }
+/* Full screen on phones with a camera hole / notch: the page fills the screen, the HUD and menu keep clear of the hole */
+body.touch #hud { top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px); bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px); }
+body.touch #menu-screen { padding-left: max(2vw, env(safe-area-inset-left, 0px)); padding-right: max(2vw, env(safe-area-inset-right, 0px)); }
+body.touch #cs-skip { right: calc(12px + env(safe-area-inset-right, 0px)); }
 #cs-skip { position: absolute; top: 10px; right: 12px; z-index: 2; }
 #rotate-hint { position: fixed; inset: 0; z-index: 200; background: #0b0810; color: #f4d27a; align-items: center; justify-content: center; text-align: center; font: 16px "Times New Roman", serif; }
 #rotate-hint .rot-ico { font-size: 44px; margin-bottom: 10px; }

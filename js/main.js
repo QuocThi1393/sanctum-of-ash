@@ -1562,6 +1562,8 @@ function syncTouch(player) {
   if (m.nodeValue !== icon) m.nodeValue = icon;
 }
 if (IS_TOUCH) {
+  game.moveBoost = 1.1; // hidden +10% walk speed on a phone (not shown in the stats)
+  document.documentElement.style.colorScheme = "dark"; // any gap the browser leaves around the page is dark, not white
   const zone = document.getElementById("tc-zone"), joy = document.getElementById("tc-joy"), knob = document.getElementById("tc-knob");
   const JR = 46; // how far the knob travels, px
   let joyId = null, ox = 0, oy = 0;
@@ -1571,12 +1573,13 @@ if (IS_TOUCH) {
   };
   const findTouch = (list) => { for (const t of list) if (t.identifier === joyId) return t; return null; };
   const moveKnob = (t) => {
-    let dx = t.clientX - ox, dy = t.clientY - oy;
-    const len = Math.hypot(dx, dy);
-    if (len > JR) { dx *= JR / len; dy *= JR / len; }
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const dx = t.clientX - ox, dy = t.clientY - oy, len = Math.hypot(dx, dy);
+    // full speed at 60% of the knob's travel, so a short push of the thumb already runs
+    const k = Math.min(1, len / (JR * 0.6));
     if (len < 6) setMove(0, 0);
-    else setMove(dx / JR, dy / JR);
+    else setMove((dx / len) * k, (dy / len) * k);
+    const c = len > JR ? JR / len : 1;
+    knob.style.transform = `translate(${dx * c}px, ${dy * c}px)`;
   };
   const joyEnd = (ev) => {
     if (joyId === null || !findTouch(ev.changedTouches)) return;

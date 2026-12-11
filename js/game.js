@@ -705,7 +705,8 @@ export class Game {
         const len = Math.hypot(mx, my);
         mx /= len;
         my /= len;
-        this.tryMovePlayer(mx * stats.spd * slowMultiplier(this) * analog * dt, my * stats.spd * slowMultiplier(this) * analog * dt);
+        const boost = this.moveBoost || 1; // phone / tablet: +10% walk speed (set in main.js)
+        this.tryMovePlayer(mx * stats.spd * slowMultiplier(this) * analog * boost * dt, my * stats.spd * slowMultiplier(this) * analog * boost * dt);
         p.walkPhase += dt * 11;
         if (mx !== 0) p.flip = mx < 0;
       }
