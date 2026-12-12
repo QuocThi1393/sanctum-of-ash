@@ -40,7 +40,7 @@ export const CHAPTERS = {
     "Vaelgor là người đầu tiên quỳ trước lửa thánh, và người đầu tiên bỏ nó.",
     "Khi dịch bệnh tới, hắn khóa hầm mộ với quân mình còn sống bên trong.",
     "Ta nghe tiếng họ cào cửa suốt bảy đêm.",
-    "Mảnh ấn này... ấm như tay người. Cất đi. Còn ba mảnh."] },
+    "Mảnh ấn này... ấm như tay người. Ta giữ nó. Còn ba mảnh."] },
   2: { gold: 2000, face: ["neutral", "sad", "sad", "stern"], lines: [
     "Malakor sợ chết hơn sợ quỷ. Hắn đóng băng suối thánh để giữ mạng.",
     "Mùa đông đó, trẻ con trong thành chết vì sốt. Từng đứa một.",
@@ -96,5 +96,5 @@ export const EPILOGUE = {
 
 export function newStory() {
   return { intro: false, heard: 0, pages: [false, false, false, false], badge: false, garrickGone: false, smithTold: false,
-    ending: null, gate: false, gateHeard: false, souls: false };
+    ending: null, gate: false, gateHeard: false, souls: false, phase: 0, shards: [false, false, false, false], beastDone: false };
 }

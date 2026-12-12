@@ -122,8 +122,8 @@ export function forgeCost(p) {
   const row = forgeRow(p.level);
   return titleBuff(p).forgeDiscount ? row.after : row.cost;
 }
-// Búa vàng quest: chance a monster drops the hammer while the quest is on; rewards
-export const HAMMER = { chance: 0.001, returnGold: 5000, sellGold: 50000, greedPrice: 100000, buff: 0.05 };
+// Búa vàng quest: chance Ignis (boss of dungeon 3) gives the hammer while the quest is on; rewards
+export const HAMMER = { chance: 0.33, returnGold: 5000, sellGold: 50000, greedPrice: 100000, buff: 0.05 };
 const vnNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); // 50000 → 50.000
 // Highest level a hero can reach (no more EXP after it)
 export const MAX_LEVEL = 30;
@@ -353,7 +353,10 @@ export class Game {
     }
 
     normalizeTitles(this.player);
-    this.player.story = { ...newStory(), ...this.player.story, pages: [...(this.player.story.pages || newStory().pages)] };
+    const oldPhase = this.player.story.phase;
+    this.player.story = { ...newStory(), ...this.player.story, pages: [...(this.player.story.pages || newStory().pages)],
+      shards: [...(this.player.story.shards || newStory().shards)] };
+    if (oldPhase === undefined) this.migrateQuests();
     const stats = this.getDerivedStats();
     this.player.hp = stats.maxHp;
     this.player.mp = stats.maxMp;
@@ -426,7 +429,7 @@ export class Game {
     stampStairs(this.floor);
     if (floorNum === 0 && CAMP_ART.pixels && CAMP_ART.pixels.length === this.floor.w * this.floor.h) this.floor.pixels = CAMP_ART.pixels;
     if (floorNum > this.highestFloor) this.highestFloor = floorNum;
-    if (this.difficulty === "hell" && floorNum > 0) this.floor.name += " · Địa Ngục";
+    if (this.difficulty === "hell" && floorNum > 0) this.floor.name += " · Ác Mộng";
     this.fx.clearWorld();
     this.vfx.clear();
     this.enemies = [];
@@ -1192,10 +1195,6 @@ export class Game {
       p.hp = Math.min(st.maxHp, p.hp + st.maxHp * 0.03);
       p.mp = Math.min(st.maxMp, p.mp + st.maxMp * 0.03);
     }
-    // Búa vàng: any monster may drop the hammer while the quest is on, one at a time
-    if (p.quest === "active" && !this.drops.some((d) => d.type === "quest") && Math.random() < HAMMER.chance) {
-      this.drops.push({ type: "quest", x: e.x, y: e.y + 4, bob: 0 });
-    }
 
     if (e.boss) {
       sfx.bossRoar();
@@ -1225,11 +1224,12 @@ export class Game {
         this.activatePortal(this.floor.portal);
         if (this.floor.portal2) this.activatePortal(this.floor.portal2);
         const kind = this.floor.portal.kind;
-        if (kind === "end") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng vàng: kết thúc · Cổng tím: Hang Ma Khẩu`, "#ffd94a");
+        if (kind === "end") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng vàng: ${this.difficulty === "normal" && !this.player.story?.ending ? "về lửa trại gặp Elra" : "kết thúc"} · Cổng tím: Hang Ma Khẩu`, "#ffd94a");
         else if (kind === "camp") this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng về lửa trại đã mở!`);
         else this.ui.toast?.(`Đã hạ gục ${e.name}! Cổng sang hầm kế tiếp đã mở!`);
       }
-      // Story: the boss's last words; Ma Khẩu opens the gate; Mephisto in Địa Ngục brings the souls home
+      this.questBossDrops(e); // Mảnh Ấn, Búa vàng, Ma Khẩu for the quests
+      // Story: the boss's last words; Mephisto in Ác Mộng brings the souls home
       const st = p.story;
       if (this.difficulty === "normal" && BOSS_STORY[e.kind]?.last) {
         setTimeout(() => {
@@ -1238,19 +1238,9 @@ export class Game {
           this.ui.showDialog?.({ name: e.name, lines: BOSS_STORY[e.kind].last, sprite: e.sprite });
         }, 1100);
       }
-      if (st && e.kind === "boss_beast" && !st.gate) {
-        st.gate = true;
-        if (grantTitle(p, "gate")) this.ui.toast?.("Mở danh hiệu Người Mở Cổng (+4% tốc chạy)", "#ffd94a");
-      }
       if (st && e.kind === "boss_meshifto" && this.difficulty === "hell" && !st.souls) {
         st.souls = true;
         if (grantTitle(p, "souls")) this.ui.toast?.("Mở danh hiệu Người Đưa Linh Hồn Về", "#ffd94a");
-      }
-      if (e.kind === "boss_beast" && !this.hellUnlocked) {
-        this.hellUnlocked = true;
-        this.meta.hellUnlocked = true;
-        this.saveMeta();
-        this.ui.toast?.("Đã mở độ khó ĐỊA NGỤC! Chọn ở cổng lửa trại.", "#ff5252");
       }
       this.saveGame();
     } else {
@@ -1459,9 +1449,16 @@ export class Game {
   }
 
   usePortal(pt) {
+    if (pt.kind === "hellroad") {
+      this.ui.toast?.("Đường tới Địa Ngục: chờ bản cập nhật sau (Hồi 2).", "#ff8a6a");
+      return;
+    }
     if (pt.kind === "end") {
-      if (this.difficulty === "normal" && this.player.story && !this.player.story.ending && this.ui.playEnding) {
-        this.ui.playEnding(() => this.endGame());
+      // Normal, story not finished: back to the fire, where Elra takes the last Mảnh Ấn and tells the end
+      if (this.difficulty === "normal" && this.player.story && !this.player.story.ending) {
+        sfx.holy();
+        this.loadFloor(0);
+        this.ui.toast?.("Về lửa trại: trao Mảnh Ấn cuối cho Elra để nghe chương cuối.", "#ffd94a");
         return;
       }
       this.endGame();
@@ -1489,6 +1486,7 @@ export class Game {
   activatePortal(pt) {
     pt.active = true;
     const pal = pt.kind === "end" ? ["#3b2404", "#7c4c08", "#c88612", "#ffd23f", "#fff6b0", "#ffffff"]
+      : pt.kind === "hellroad" ? ["#2a0404", "#6a0c0c", "#b81c1c", "#ff4a2a", "#ffc8a0", "#ffffff"]
       : pt.kind === "lair" ? ["#1a0830", "#3a1260", "#6a24c8", "#9a4cff", "#e0c8ff", "#ffffff"] : null;
     this.fx.addAmbient(FX_LIB.portal, pal ? { x: pt.x, y: pt.y + 8, palette: pal } : { x: pt.x, y: pt.y + 8 });
   }
@@ -2222,6 +2220,7 @@ export class Game {
     if (f.floorNum === 0) {
       f.npcs = f.npcs.filter((n) => n.id === "garrick" ? !st.garrickGone : n.id === "elra" ? st.ending !== "B" : n.id === "mira" ? st.ending !== "A" : true);
       for (const n of f.npcs) if (n.id === "elra" || n.id === "mira" || n.id === "garrick") block(n.x, n.y - 2);
+      if (st.phase >= 6) this.placeHellRoad();
       return;
     }
     if (!opts.upper || this.difficulty !== "normal" || !f.stairs || f.floorNum > 4) return;
@@ -2234,19 +2233,113 @@ export class Game {
       this.drops.push({ type: "page", page: n, x: ok ? sx - 44 : sx, y: sy + 22, bob: 0 });
     }
   }
-  // The chapter Elra still owes: 1–3 after each boss, 4 = the ending once Mephisto is down
+  // ---------- Quests: 5 phases, one at a time. Phase 1–4: the Mảnh Ấn of Vaelgor, Malakor, Ignis, Mephisto (a first kill
+  // gives it even before the phase is taken); phase 5: beat Ma Khẩu after taking it. Each is handed in at the fire.
+  // story.phase: 0 before the opening, 1–5 the phase on, 6 all done. story.shards: Mảnh Ấn held, not handed in yet.
+  storyStart() {
+    const st = this.player?.story;
+    if (!st || st.phase) return;
+    st.phase = 1;
+    this.ui.toast?.("Nhận nhiệm vụ: Mảnh Ấn 1/4 — hạ Vaelgor", "#ffd23f");
+    this.saveGame();
+    this.pushHud(true);
+  }
+  // Saves from before the quests: chapters heard and bosses beaten carry over, nothing is paid twice
+  migrateQuests() {
+    const st = this.player.story;
+    st.phase = !st.intro ? 0 : st.ending ? 5 : Math.min(4, st.heard + 1);
+    st.beastDone = !!(st.ending && st.gate);
+    for (let i = 0; i < 4; i++) st.shards[i] = this.cleared > i && i + 1 >= st.phase;
+  }
+  // Who hands out phase 5 and takes it back: Elra, or Mira once Elra is gone (contract torn)
+  storyGiver() {
+    return this.player?.story?.ending === "B" ? "mira" : "elra";
+  }
+  // The phase that can be handed in now (1–5), or 0
   storyDue() {
     const st = this.player?.story;
-    if (!st) return 0;
-    if (st.heard < Math.min(3, this.cleared)) return st.heard + 1;
-    if (this.cleared >= 4 && !st.ending) return 4;
-    return 0;
+    if (!st || st.phase < 1 || st.phase > 5) return 0;
+    if (st.phase <= 4) return st.shards[st.phase - 1] ? st.phase : 0;
+    return st.beastDone ? 5 : 0;
+  }
+  // Above the quest giver: grey ? while a phase is on, yellow ? when it can be handed in
+  storyMarker(id) {
+    const st = this.player?.story;
+    if (!st || st.phase < 1 || st.phase > 5 || id !== this.storyGiver()) return null;
+    return this.storyDue() ? { ch: "?", col: "#ffd23f" } : { ch: "?", col: "#9c9c9c" };
+  }
+  // Boss kills that count for the quests (Thường only)
+  questBossDrops(e) {
+    const p = this.player, st = p.story;
+    if (this.difficulty !== "normal") return;
+    const n = { boss_vaelgor: 1, boss_malakor: 2, boss_ignis: 3, boss_meshifto: 4 }[e.kind];
+    if (st && n && st.phase >= 1 && st.phase <= n && !st.shards[n - 1]) {
+      st.shards[n - 1] = true; // straight into the bag, full or not: a quest item takes no slot
+      sfx.loot(true);
+      this.ui.toast?.(`Nhận Mảnh Ấn ${n}/4 (vật phẩm nhiệm vụ) — về lửa trại gặp Elra`, "#ffd23f");
+    }
+    if (n === 3 && p.quest === "active" && Math.random() < HAMMER.chance) {
+      p.quest = "have";
+      this.ui.toast?.("Nhận Búa vàng của thợ rèn (vật phẩm nhiệm vụ)! Đem về trả Thợ Rèn, hoặc bán cho Thương Nhân.", "#ffd23f");
+    }
+    if (st && e.kind === "boss_beast") {
+      if (st.phase === 5 && !st.beastDone) {
+        st.beastDone = true;
+        this.ui.toast?.("Đã hạ Ma Khẩu — về lửa trại báo tin", "#ffd23f");
+      } else if (st.phase < 5) this.ui.toast?.("Chưa nhận nhiệm vụ hạ Ma Khẩu: lần này không tính", "#c8b6ff");
+    }
+  }
+  // Phase 5 can be fought once from the camp portal (the lair is otherwise only behind Mephisto)
+  lairOpen() {
+    const st = this.player?.story;
+    return !!st && st.phase === 5 && !st.beastDone;
+  }
+  enterLair() {
+    this.difficulty = "normal";
+    sfx.holy();
+    this.loadFloor(LAIR_FLOOR);
+    this.ui.toast?.(`Tiến vào ${this.floor.name}`);
+  }
+  // Phase 5 handed in: pay, title, and the road to Hồi 2 opens at the fire
+  storyGate() {
+    const p = this.player, st = p.story;
+    if (st.phase !== 5 || !st.beastDone) return;
+    st.phase = 6;
+    st.gate = true;
+    p.gold += 5000;
+    sfx.coin();
+    grantTitle(p, "gate");
+    this.fx.addText(p.x, p.y - 24, "+5.000 vàng", "#ffd94a", true);
+    this.ui.toast?.("+5.000 vàng · mở danh hiệu Người Mở Cổng (+4% tốc chạy) · cổng Đường tới Địa Ngục đã mở bên lửa trại", "#ffd94a");
+    this.placeHellRoad();
+    this.checkNightmare();
+    this.saveGame();
+    this.pushHud(true);
+  }
+  // The red portal by the fire, ready for Hồi 2
+  placeHellRoad() {
+    const f = this.floor;
+    if (f.floorNum !== 0 || f.portal2) return;
+    const ok = isWalkable(f, 261, 285, 6);
+    f.portal2 = { x: ok ? 261 : f.portal.x - 60, y: ok ? 285 : f.portal.y, targetFloor: 0, kind: "hellroad", active: false };
+    this.activatePortal(f.portal2);
+  }
+  // Ác Mộng (the hard difficulty) opens when every quest is done: the 5 phases and the Búa vàng (given back or sold)
+  checkNightmare() {
+    const p = this.player, st = p.story;
+    if (this.hellUnlocked || !st || st.phase < 6 || (p.quest !== "returned" && p.quest !== "sold")) return;
+    this.hellUnlocked = true;
+    this.meta.hellUnlocked = true;
+    this.saveMeta();
+    this.ui.toast?.("Đã mở độ khó ÁC MỘNG! Chọn ở cổng lửa trại.", "#ff5252");
   }
   // Elra finished a chapter: that part of the pay, and Garrick leaves after the first one
   storyHeard(n) {
     const p = this.player, st = p.story, ch = CHAPTERS[n];
     if (!ch || st.heard >= n) return;
     st.heard = n;
+    st.shards[n - 1] = false; // Mảnh Ấn handed in, next phase taken
+    st.phase = Math.max(st.phase, n + 1);
     p.gold += ch.gold;
     sfx.coin();
     this.fx.addText(p.x, p.y - 24, `+${vnNum(ch.gold)} vàng`, "#ffd94a", true);
@@ -2286,6 +2379,9 @@ export class Game {
     const p = this.player, st = p.story;
     if (st.ending) return;
     st.ending = choice;
+    st.shards[3] = false; // the last Mảnh Ấn handed in: phase 5 (Ma Khẩu) is on
+    st.phase = 5;
+    st.beastDone = false;
     this.meta.cutscenes = { ...(this.meta.cutscenes || {}), ["end" + choice]: true };
     this.saveMeta();
     if (choice === "A") {
@@ -2324,6 +2420,7 @@ export class Game {
     sfx.levelUp();
     this.fx.spawn(FX_LIB.holyPillar, { x: p.x, y: p.y }, 1.4);
     this.ui.toast?.(`+${vnNum(HAMMER.returnGold)} vàng · đã mở The Reward for Honesty (+5% HP/MP và giảm giá rèn khi trang bị)`, "#ffd94a");
+    this.checkNightmare();
     this.saveGame();
     this.pushHud(true);
   }
@@ -2334,15 +2431,16 @@ export class Game {
     p.gold += HAMMER.sellGold;
     sfx.coin();
     this.ui.toast?.(`+${vnNum(HAMMER.sellGold)} vàng. Thương Nhân mở bán Price of Greed.`, "#ffd94a");
+    this.checkNightmare();
     this.saveGame();
     this.pushHud(true);
   }
   // Marks over the camp NPCs: ! a quest to take, grey ? on it, gold ? the hammer is in the bag
   npcMarker(id) {
     const q = this.player && this.player.quest;
-    if (id === "elra") return this.storyDue() ? { ch: "!", col: "#ffd23f" } : null;
+    if (id === "elra" || id === "mira") return this.storyMarker(id);
     if (id === "garrick_corpse") return this.player.story.badge ? null : { ch: "!", col: "#ffd23f" };
-    if (id === "mira" || id === "garrick") return null;
+    if (id === "garrick") return null;
     if (id === "smith") {
       if (q === "none") return { ch: "!", col: "#ffd23f" };
       if (q === "active") return { ch: "?", col: "#9c9c9c" };
@@ -2460,7 +2558,8 @@ export class Game {
     if (!prompt) {
       const npc = this.nearestNpc();
       if (npc) prompt = { smith: "[F] Thợ Rèn — nâng cấp và rèn đồ", merchant: "[F] Thương Nhân — mua bình, bán đồ",
-        elra: this.storyDue() ? "[F] Elra — nghe kể tiếp" : "[F] Elra", mira: "[F] Mira", garrick: "[F] Garrick",
+        elra: this.storyDue() && this.storyGiver() === "elra" ? "[F] Elra — trả nhiệm vụ" : "[F] Elra",
+        mira: this.storyDue() && this.storyGiver() === "mira" ? "[F] Mira — trả nhiệm vụ" : "[F] Mira", garrick: "[F] Garrick",
         garrick_corpse: this.player.story.badge ? "[F] Garrick" : "[F] Lục xác Garrick" }[npc.id] || `[F] ${npc.name}`;
     }
     if (!prompt) {
@@ -2476,7 +2575,8 @@ export class Game {
     }
     for (const pt of [this.floor.portal, this.floor.portal2]) {
       if (prompt || !pt || !pt.active || Math.hypot(pt.x - p.x, pt.y - p.y) >= 34) continue;
-      if (pt.kind === "end") prompt = "[F] Cổng Kết Thúc — hoàn thành game";
+      if (pt.kind === "end") prompt = this.difficulty === "normal" && !this.player.story?.ending ? "[F] Cổng Vàng — về lửa trại gặp Elra" : "[F] Cổng Kết Thúc — hoàn thành game";
+      else if (pt.kind === "hellroad") prompt = "[F] Đường tới Địa Ngục";
       else if (pt.kind === "lair") prompt = "[F] Vào Hang Ma Khẩu";
       else if (pt.kind === "camp") prompt = "[F] Về Doanh Trại Lửa Trại";
       else if (this.floor.floorNum === 0) prompt = this.cleared > 0 || this.hellUnlocked ? "[F] Vào Hầm Ngục (chọn hầm)" : "[F] Vào Hầm Ngục";
@@ -2781,7 +2881,7 @@ export class Game {
     // Portals
     for (const pt of [f.portal, f.portal2]) {
       if (!pt || !pt.active) continue;
-      mctx.fillStyle = pt.kind === "end" ? "#ffd94a" : "#a86bff";
+      mctx.fillStyle = pt.kind === "end" ? "#ffd94a" : pt.kind === "hellroad" ? "#ff4a2a" : "#a86bff";
       mctx.fillRect((pt.x / TILE) * sx - 2, (pt.y / TILE) * sy - 2, 5, 5);
     }
     // Enemies (only where the player has already been)

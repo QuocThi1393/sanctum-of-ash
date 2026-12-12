@@ -6,8 +6,8 @@ export const TITLES=Object.freeze({
  listener:Object.freeze({name:"Người Nghe Chuyện",description:"Đọc hết nhật ký của Garrick",unlock:"Nhặt đủ 4 trang nhật ký của Garrick",critPct:3}),
  hired:Object.freeze({name:"Lưỡi Kiếm Thuê",description:"Giữ đúng hợp đồng",unlock:"Kết thúc: giữ hợp đồng",atkPct:6}),
  oathbreaker:Object.freeze({name:"Kẻ Xé Khế Ước",description:"Không giao ấn",unlock:"Kết thúc: xé hợp đồng",hpPct:5,defPct:5}),
- gate:Object.freeze({name:"Người Mở Cổng",description:"Hạ con chó canh cổng địa ngục",unlock:"Hạ Hắc Viêm Ma Khẩu lần đầu",spdPct:4}),
- souls:Object.freeze({name:"Người Đưa Linh Hồn Về",description:"Hạ Mephisto ở Địa Ngục",unlock:"Hạ Mephisto ở độ khó Địa Ngục",hpPct:4,mpPct:4,atkPct:3})
+ gate:Object.freeze({name:"Người Mở Cổng",description:"Hạ con chó canh cổng địa ngục",unlock:"Hoàn thành nhiệm vụ hạ Ma Khẩu (phase 5)",spdPct:4}),
+ souls:Object.freeze({name:"Người Đưa Linh Hồn Về",description:"Hạ Mephisto ở Ác Mộng",unlock:"Hạ Mephisto ở độ khó Ác Mộng",hpPct:4,mpPct:4,atkPct:3})
 });
 export const POTION_PRICE=200,POTION_RECOVERY=.4;
 export function expAward(exp,difficulty){return Math.max(1,Math.round(exp*(difficulty==="hell"?1.25:.5)));}

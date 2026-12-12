@@ -142,7 +142,7 @@ const game = new Game(canvas, minimap, {
     const hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
     const timeTxt = (hh ? `${hh}:${String(mm).padStart(2, "0")}` : `${mm}`) + `:${String(ss).padStart(2, "0")}`;
     document.getElementById("victory-sub").textContent =
-      `Chúa Quỷ Mephisto đã bị tiêu diệt${difficulty === "hell" ? " ở độ khó Địa Ngục" : ""}.`;
+      `Chúa Quỷ Mephisto đã bị tiêu diệt${difficulty === "hell" ? " ở độ khó Ác Mộng" : ""}.`;
     document.getElementById("victory-stats").innerHTML =
       `<div>Thời gian<b>${timeTxt}</b></div><div>Cấp độ<b>${level}</b></div><div>Quái đã diệt<b>${kills}</b></div>`;
     skillModal.style.display = "none";
@@ -180,9 +180,8 @@ const game = new Game(canvas, minimap, {
     setText("mp-val", `${Math.floor(player.mp)}/${stats.maxMp}`);
     if (IS_TOUCH) syncTouch(player);
     setText("btn-hp-pot", `[${keyName("1", "LB")}] Máu: ${player.hpPotions}`);
-    const qt = player.quest === "active" ? "Nhiệm vụ: tìm Búa vàng của thợ rèn"
-      : player.quest === "have" ? "Nhiệm vụ: đem Búa vàng về cho Thợ Rèn" : "";
-    setText("quest-track", qt);
+    const qt = questLines(player).join("<br>"), qEl = hudEl("quest-track");
+    if (qEl.dataset.q !== qt) { qEl.dataset.q = qt; qEl.innerHTML = qt; }
     setStyle("quest-track", "display", qt ? "block" : "none");
     setText("btn-mp-pot", `[${keyName("2", "RB")}] Mana: ${player.mpPotions}`);
 
@@ -319,6 +318,15 @@ function renderCharModal() {
 
   const invGrid = document.getElementById("inv-grid");
   invGrid.innerHTML = "";
+  const held = p.story ? p.story.shards.filter(Boolean).length : 0;
+  if (held) {
+    const q = document.createElement("div");
+    q.className = "item-card quest-card";
+    q.innerHTML = `<img class="item-icon" src="assets/icons/story/item_seal_shard.png" alt="" style="border-color:#ffd23f;">
+      <div class="item-info"><div class="item-name" style="color:#ffd23f;">Mảnh Ấn ×${held}</div>
+      <div class="item-tag">Vật phẩm nhiệm vụ</div><div class="item-stats">Trao cho Elra bên lửa trại, từng mảnh một.</div></div>`;
+    invGrid.appendChild(q);
+  }
   if (p.quest === "have") {
     const q = document.createElement("div");
     q.className = "item-card quest-card";
@@ -328,7 +336,7 @@ function renderCharModal() {
     invGrid.appendChild(q);
   }
   if (p.inventory.length === 0) {
-    invGrid.innerHTML = `<div style="color:#706878; font-size:12px;">Túi đồ trống. Đánh quái hoặc mở rương để kiếm trang bị!</div>`;
+    invGrid.insertAdjacentHTML("beforeend", `<div style="color:#706878; font-size:12px;">Túi đồ trống. Đánh quái hoặc mở rương để kiếm trang bị!</div>`);
   } else {
     for (const it of p.inventory) {
       const card = document.createElement("div");
@@ -363,6 +371,24 @@ function renderCharModal() {
       })
     );
   }
+}
+
+// ---------- Quests: the lines under the floor name, a green tick when a phase can be handed in ----------
+const QUEST_BOSS = ["Vaelgor", "Malakor", "Ignis", "Mephisto"];
+const Q_TICK = ' <b class="q-tick">✓</b>';
+function questLines(p) {
+  const out = [], st = p.story;
+  if (st && st.phase >= 1 && st.phase <= 4) out.push(`Mảnh Ấn ${st.phase}/4: hạ ${QUEST_BOSS[st.phase - 1]}${st.shards[st.phase - 1] ? Q_TICK : ""}`);
+  else if (st && st.phase === 5) out.push(`Hạ Ma Khẩu (Hang Ma Khẩu)${st.beastDone ? Q_TICK : ""}`);
+  if (p.quest === "active" || p.quest === "have") out.push(`Búa vàng: hạ Ignis (hầm 3)${p.quest === "have" ? Q_TICK : ""}`);
+  return out;
+}
+// Phone bag: quest items (no bag slot)
+function questItemsHtml(p) {
+  const held = p.story ? p.story.shards.filter(Boolean).length : 0;
+  const chip = (icon, txt) => `<span class="cp-qchip"><img src="assets/icons/${icon}.png" alt="">${txt}</span>`;
+  const chips = (held ? chip("story/item_seal_shard", `Mảnh Ấn ×${held}`) : "") + (p.quest === "have" ? chip("quest/hammer", "Búa vàng") : "");
+  return chips ? `<div class="cp-qi">Vật phẩm nhiệm vụ: ${chips}</div>` : "";
 }
 
 // ---------- Phone bag: stats + worn | 6×3 bag grid | the item touched, compared with what is worn ----------
@@ -408,8 +434,8 @@ function renderCharPhone(p, st) {
   root.innerHTML = `
     <div class="cp-a"><div class="cp-pts">Điểm tiềm năng: <b>${p.statPoints}</b></div><div class="cp-alloc">${alloc}</div><div class="cp-der">${der}</div>
       <div class="cp-lab">Đang trang bị</div><div class="cp-worn-row">${wornT}</div></div>
-    <div class="cp-b"><div class="cp-top">Túi đồ ${p.inventory.length}/18${p.quest === "have" ? ` · <span style="color:#ffd23f;">+ Búa vàng (nhiệm vụ)</span>` : ""}<span style="flex:1"></span><button class="btn-small" data-white>Phân giải đồ trắng</button></div>
-      <div class="cp-grid">${grid}</div></div>
+    <div class="cp-b"><div class="cp-top">Túi đồ ${p.inventory.length}/18<span style="flex:1"></span><button class="btn-small" data-white>Phân giải đồ trắng</button></div>
+      ${questItemsHtml(p)}<div class="cp-grid">${grid}</div></div>
     <div class="cp-det">${det}</div>`;
   root.querySelectorAll("[data-sel]").forEach((b) => b.addEventListener("click", () => {
     cpSel = b.dataset.sel.startsWith("w:") ? b.dataset.sel : Number(b.dataset.sel);
@@ -626,32 +652,33 @@ function tellChapter(n, i = 0) {
         if (n === 1) npcSay("garrick", "grim", GARRICK.leave, [["Đóng"]]);
       }]]
     : [["Để sau"], ["Nghe tiếp", () => tellChapter(n, i + 1)]],
-    last ? `Tiền công đợt ${n}: +${vnNum(ch.gold)} vàng` : "");
+    last ? `Tiền công đợt ${n}: +${vnNum(ch.gold)} vàng · nhận tiếp: Mảnh Ấn ${n + 1}/4 (hạ ${QUEST_BOSS[n]})`
+      : i === 0 ? `Trả nhiệm vụ: Mảnh Ấn ${n}/4` : "");
 }
 // Returns true when id is one of the story characters (handled here)
 function talkStory(id) {
   const st = game.player.story;
   if (!st) return false;
   const pick = (a) => a[(Math.random() * a.length) | 0];
-  const epilogue = (who, face) => {
-    if (st.gate && !st.gateHeard) {
-      st.gateHeard = true;
-      game.saveGame();
-      return npcSay(who, face, EPILOGUE.hell, [["Đóng"]]);
-    }
-    if (!st.gate) return npcSay(who, face, EPILOGUE.gate, [["Đóng"]]);
+  // Phase 5 and after: Elra (contract kept) or Mira (contract torn) gives Ma Khẩu and takes the news back
+  const gate = (who, face) => {
+    if (st.phase === 5 && st.beastDone) return npcSay(who, face, EPILOGUE.hell, [["Nhận", () => game.storyGate()]],
+      "Trả nhiệm vụ: hạ Ma Khẩu · +5.000 vàng · danh hiệu Người Mở Cổng · mở cổng Đường tới Địa Ngục");
+    if (st.phase === 5) return npcSay(who, face, EPILOGUE.gate, [["Đóng"]], "Nhiệm vụ: hạ Ma Khẩu — Hang Ma Khẩu mở 1 lần ở cổng lửa trại");
     return npcSay(who, face, st.ending === "A" ? EPILOGUE.idleA : EPILOGUE.idleB, [["Đóng"]]);
   };
   if (id === "elra") {
     const due = game.storyDue();
     if (due >= 1 && due <= 3) tellChapter(due);
-    else if (due === 4) npcSay("elra", "stern", "Ngươi đã hạ Mephisto. Ngồi xuống. Đến lúc nghe chương cuối.", [["Để sau"], ["Nghe", () => playEnding()]]);
-    else if (st.ending === "A") epilogue("elra", "broken");
-    else npcSay("elra", "neutral", pick(ELRA_IDLE), [["Đóng"]]);
+    else if (due === 4) npcSay("elra", "stern", "Mảnh ấn cuối... Ngươi đã hạ Mephisto. Ngồi xuống. Đến lúc nghe chương cuối.",
+      [["Để sau"], ["Trao Mảnh Ấn", () => playEnding(() => game.endGame())]], "Trả nhiệm vụ: Mảnh Ấn 4/4");
+    else if (st.ending) gate("elra", "broken");
+    else npcSay("elra", "neutral", pick(ELRA_IDLE), [["Đóng"]],
+      st.phase >= 1 && st.phase <= 4 ? `Nhiệm vụ: Mảnh Ấn ${st.phase}/4 — hạ ${QUEST_BOSS[st.phase - 1]}` : "");
     return true;
   }
   if (id === "mira") {
-    if (st.ending === "B") epilogue("mira", "neutral");
+    if (st.ending === "B") gate("mira", "neutral");
     else npcSay("mira", "sad", `(Mira không nói. Cô đang vẽ ${MIRA_DRAWS[Math.min(3, st.heard)]} trên tro.)`, [["Đóng"]]);
     return true;
   }
@@ -951,8 +978,8 @@ function startGame(classId, continueSave) {
     if (st && !st.intro) {
       st.intro = true;
       game.saveGame();
-      playStory(INTRO, firstSkill);
-    } else firstSkill();
+      playStory(INTRO, () => { game.storyStart(); firstSkill(); }); // the opening hires you: phase 1 starts
+    } else { game.storyStart(); firstSkill(); }
   }
 }
 
@@ -1158,6 +1185,16 @@ function renderDungeonChooser() {
     b.addEventListener("click", () => {
       diffModal.style.display = "none";
       game.enterDungeon(dgDifficulty, n);
+    });
+    list.appendChild(b);
+  }
+  if (dgDifficulty === "normal" && game.lairOpen()) { // phase 5: the lair opens here once, until Ma Khẩu falls
+    const b = document.createElement("button");
+    b.className = "diff-card dg-card dg-next";
+    b.innerHTML = `<b>5 · Hang Ma Khẩu</b><span>Boss: Ma Khẩu</span><em class="next">Nhiệm vụ · mở 1 lần</em>`;
+    b.addEventListener("click", () => {
+      diffModal.style.display = "none";
+      game.enterLair();
     });
     list.appendChild(b);
   }
