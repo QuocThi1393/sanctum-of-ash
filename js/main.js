@@ -8,7 +8,7 @@ import { CLASSES } from "./classes.js";
 import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeCost, HAMMER, SPARKLE } from "./game.js";
 import { FLOOR_THEMES } from "./dungeon.js";
 import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO_RIG } from "./sprites.js";
-import { formatItemStats, itemLabel, itemTag, itemExtras, UNIQUES, SLOT_LABEL, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
+import { formatItemStats, itemLabel, itemTag, itemExtras, UNIQUES, STORY_UNIQUES, SLOT_LABEL, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
 import { sfx } from "./audio.js";
 import { music } from "./music.js";
 import { playCutscene, cutsceneActive, cutsceneInput } from "./cutscene.js";
@@ -425,7 +425,7 @@ function renderCharPhone(p, st) {
       : `${sel.slot === "relic"
           ? `<button class="btn-gold" data-eq="${sel.uid}" data-target="relic">Thay ô 1</button><button class="btn-gold" data-eq="${sel.uid}" data-target="relic2">Thay ô 2</button>`
           : `<button class="btn-gold" data-eq="${sel.uid}">Mặc</button>`}
-         ${sel.rarity === "unique" && !sel.storyUnique
+         ${sel.rarity === "unique" && !game.meta.collection[sel.uniqueId]
           ? `<button class="btn-small" data-collect="${sel.uid}">Vào bộ sưu tập</button>`
           : `<button class="btn-small" data-salvage="${sel.uid}">Phân giải +${salvageDust(sel)} bột</button>`}`;
     det = `<div class="cp-dh">${cpTile(sel, false, "")}<div class="cp-di">${itemInfo(sel)}</div></div>${cmp}<div class="cp-btns">${btns}</div>`;
@@ -778,8 +778,8 @@ function renderCollection() {
   const list = document.getElementById("coll-list");
   list.innerHTML = "";
   let n = 0;
-  for (const u of UNIQUES) {
-    const item = game.meta.collection[u.id];
+  for (const u of [...UNIQUES, ...STORY_UNIQUES]) { // the 16 Uniques, then the 2 quest Uniques (.NV: no Đổi)
+    const item = game.meta.collection[u.id], quest = STORY_UNIQUES.includes(u);
     if (item) n++;
     const s = st[u.id];
     const where = s && s.state === "worn" ? `Đang mặc · ${s.who}` : s && s.state === "bag" ? `Trong túi · ${s.who}` : "Chưa có";
@@ -788,10 +788,10 @@ function renderCollection() {
     row.innerHTML = `<img class="item-icon" src="assets/icons/${u.icon}.png" alt="" style="border-color:${item ? "#ff3b3b" : "#3c3048"};">
       <div class="item-info">${item ? itemInfo(item)
         : `<div class="item-name">${u.name}</div><div class="item-tag">${SLOT_LABEL[u.slot]} · ${where}</div><div class="item-uq">${u.text}</div>`}</div>
-      ${game.player ? `<div class="item-btns">${item ? `<button class="btn-small" data-take="${u.id}">Lấy ra</button>` : ""}<button class="btn-small coll-trade" data-trade="${u.id}">Đổi · ${SPARKLE.trade} Bụi</button></div>` : ""}`;
+      ${game.player ? `<div class="item-btns">${item ? `<button class="btn-small" data-take="${u.id}">Lấy ra</button>` : ""}${quest ? "" : `<button class="btn-small coll-trade" data-trade="${u.id}">Đổi · ${SPARKLE.trade} Bụi</button>`}</div>` : ""}`;
     list.appendChild(row);
   }
-  document.getElementById("coll-count").innerHTML = `Đã có ${n}/16${game.player ? ` · <span class="spark-txt">Bụi lấp lánh: ${game.player.sparkle || 0}/${SPARKLE.trade}</span>` : ""}`;
+  document.getElementById("coll-count").innerHTML = `Đã có ${n}/${UNIQUES.length + STORY_UNIQUES.length}${game.player ? ` · <span class="spark-txt">Bụi lấp lánh: ${game.player.sparkle || 0}/${SPARKLE.trade}</span>` : ""}`;
   list.querySelectorAll("[data-trade]").forEach((b) =>
     b.addEventListener("click", async () => {
       const id = b.dataset.trade;

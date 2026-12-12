@@ -21,7 +21,7 @@ import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
 import { FxManager, FX_LIB } from "./fxManager.js";
 import { HERO_SPRITES, MONSTER_SPRITES, PROP_SPRITES, drawCompiledSprite, drawHeldWeapon, swingAngle, HERO_RIG, MONSTER_RIG, DROP_ICONS, loadDropIcons, NPC_SPRITES, NPC_RIG } from "./sprites.js";
-import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust, makeStoryUnique, makeUnique } from "./loot.js";
+import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust, makeStoryUnique, makeUnique, refreshStoryUnique } from "./loot.js";
 import { sfx } from "./audio.js";
 import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
@@ -357,6 +357,9 @@ export class Game {
     this.player.story = { ...newStory(), ...this.player.story, pages: [...(this.player.story.pages || newStory().pages)],
       shards: [...(this.player.story.shards || newStory().shards)] };
     if (oldPhase === undefined) this.migrateQuests();
+    // Quest Uniques (.NV) from before: down to Lv 3 power, in the bag, worn and in the Collection
+    const pl = this.player;
+    for (const it of [...pl.inventory, ...Object.values(pl.equipped || {}), ...Object.values(this.meta.collection)]) refreshStoryUnique(it);
     const stats = this.getDerivedStats();
     this.player.hp = stats.maxHp;
     this.player.mp = stats.maxMp;
@@ -2139,7 +2142,7 @@ export class Game {
     const idx = p.inventory.findIndex((i) => i.uid === uid);
     if (idx === -1) return false;
     const item = p.inventory[idx];
-    if (item.rarity !== "unique" || item.storyUnique || this.meta.collection[item.uniqueId]) return false;
+    if (item.rarity !== "unique" || this.meta.collection[item.uniqueId]) return false;
     p.inventory.splice(idx, 1);
     this.meta.collection[item.uniqueId] = item;
     this.saveMeta();

@@ -830,7 +830,7 @@ body.big-ui #dlg-portrait { height: min(192px, 36vh); }
   z-index: 60;
   display: none;
 }
-#settings-modal { width: min(520px, 94vw); }
+#settings-modal { width: min(520px, 94vw); overflow-y: auto; } /* a short screen scrolls down to Bộ sưu tập */
 #confirm-modal { width: min(400px, 90vw); text-align: center; z-index: 70; } /* above the Collection and other panels */
 .confirm-text { font-size: 15px; color: #eee4d0; margin: 4px 0 12px; line-height: 1.45; }
 .set-row {

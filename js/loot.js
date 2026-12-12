@@ -188,14 +188,15 @@ export function generateItem(floor = 1, source = "mob", hell = false, opts = {})
 
 // Story Uniques: given by the story, never dropped, not in the 16-piece collection
 export const STORY_UNIQUES = [
-  { id: "merc_badge", name: "Huy Hiệu Lính Đánh Thuê", icon: "story/unique_mercenary_badge", slot: "relic", model: "Huy Hiệu Kỵ Sĩ", text: "+10% vàng nhặt được, +5% sát thương" },
-  { id: "elra_lantern", name: "Đèn Lồng Của Elra", icon: "story/unique_elra_lantern", slot: "relic", model: "Bùa Hộ Mệnh Đá", text: "Bình máu và bình mana hồi thêm 10% Máu/Mana tối đa" },
+  { id: "merc_badge", name: "Huy Hiệu Lính Đánh Thuê .NV", icon: "story/unique_mercenary_badge", slot: "relic", model: "Huy Hiệu Kỵ Sĩ", text: "+10% vàng nhặt được, +5% sát thương" },
+  { id: "elra_lantern", name: "Đèn Lồng Của Elra .NV", icon: "story/unique_elra_lantern", slot: "relic", model: "Bùa Hộ Mệnh Đá", text: "Bình máu và bình mana hồi thêm 10% Máu/Mana tối đa" },
 ];
+// Quest Uniques (".NV"): no level needed, so their power is that of a Lv 3 item; they can go into the Collection
 export function makeStoryUnique(id) {
   const u = STORY_UNIQUES.find((x) => x.id === id);
   const model = ITEM_BASES[u.slot].find((b) => b.name === u.model);
-  const it = buildItem({ name: u.name, slot: u.slot, model, rarity: "unique", itemLv: "U",
-    tier: ITEM_LEVELS.U.base[0] * RAR_MUL.unique, lineRange: ITEM_LEVELS.U.line, lines: LINE_COUNT.unique });
+  const it = buildItem({ name: u.name, slot: u.slot, model, rarity: "unique", itemLv: 3,
+    tier: ITEM_LEVELS[3].base[0] * RAR_MUL.unique, lineRange: ITEM_LEVELS[3].line, lines: LINE_COUNT.unique });
   it.icon = u.icon;
   it.dropIcon = model.icon;
   it.uniqueId = u.id;
@@ -203,6 +204,13 @@ export function makeStoryUnique(id) {
   it.reqLv = 1;
   it.storyUnique = true;
   return it;
+}
+// Quest Uniques made before the change (Unique power, old name): rebuilt in place, keeping their upgrade level
+export function refreshStoryUnique(it) {
+  if (!it || !it.storyUnique || it.itemLv === 3) return false;
+  const { uid, upLv } = it;
+  Object.assign(it, makeStoryUnique(it.uniqueId), { uid, upLv });
+  return true;
 }
 
 // One of the 16 Unique items: fixed part ×4,6 × 2,2, three random lines ×5,5, its own Unique line
@@ -256,6 +264,7 @@ function buildItem({ name, slot, model, rarity, itemLv, tier, lineRange, lines }
 
 // "Lv 3 · Hiếm" under an item's name; Unique is both its level and its rarity. Items made before levels count as Lv 1.
 export function itemTag(it) {
+  if (it.storyUnique) return `Lv ${it.itemLv} · Unique nhiệm vụ`;
   return it.rarity === "unique" ? "Unique" : `Lv ${it.itemLv || 1} · ${it.rarityName}`;
 }
 // Fixed lines that never scale (fx) and the Unique line, as short texts
