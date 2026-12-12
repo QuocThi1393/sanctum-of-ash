@@ -12,7 +12,7 @@ import { formatItemStats, itemLabel, itemTag, itemExtras, UNIQUES, STORY_UNIQUES
 import { sfx } from "./audio.js";
 import { music } from "./music.js";
 import { playCutscene, cutsceneActive, cutsceneInput } from "./cutscene.js";
-import { INTRO, ENDING, END_A, END_B, CHOICE, CHAPTERS, GARRICK, MIRA_DRAWS, ELRA_IDLE, CORPSE_DONE, SMITH_IGNIS, EPILOGUE } from "./story.js";
+import { INTRO, ENDING, END_A, END_B, CHOICE, CHAPTERS, GARRICK, MIRA_DRAWS, ELRA_IDLE, CORPSE_DONE, SMITH_IGNIS, EPILOGUE, JOURNAL } from "./story.js";
 import { PadInput, PAD_LABELS } from "./gamepad.js";
 import { createFrame, clearFrame, createFx, composite } from "../pixelfx/core/fx.js";
 import { hex } from "../pixelfx/core/color.js";
@@ -769,9 +769,33 @@ function renderTitles(id){
  }
 }
 let collTab = "unique";
+// ---------- Nhật ký: the mercenary's journal, one long parchment page per Act, written as the quests are handed in ----------
+const JR_QUILL = `<svg class="jr-quill" viewBox="0 0 120 140" aria-hidden="true">
+<path d="M112 4 C86 10 58 34 40 70 C30 90 24 108 20 126 L26 127 C32 106 40 88 52 70 C70 42 92 22 116 10 Z" fill="#f1e8d4" stroke="#6b5a40" stroke-width="1.2"/>
+<path d="M112 6 C90 18 66 44 48 80" fill="none" stroke="#8a7656" stroke-width="1"/>
+<g stroke="#a39070" stroke-width=".8" fill="none"><path d="M100 14 l-10 2"/><path d="M92 20 l-12 3"/><path d="M84 28 l-12 4"/><path d="M76 36 l-12 5"/><path d="M68 46 l-11 5"/><path d="M60 56 l-10 6"/>
+<path d="M104 12 l2 10"/><path d="M96 18 l3 11"/><path d="M88 26 l3 12"/><path d="M80 34 l3 12"/></g>
+<path d="M20 126 L14 138" stroke="#2b1d10" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="12" cy="136" rx="5" ry="3" fill="#2b1d10" opacity=".75"/></svg>`;
+function renderJournal() {
+  const j = game.journalState(), J = JOURNAL.act1, orn = `<div class="jr-orn">~ ❦ ~</div>`;
+  let body = "";
+  for (let i = 0; i < Math.min(j.done, 4); i++) body += (i ? orn : "") + `<p${i ? "" : ` class="first"`}>${J.parts[i]}</p>`;
+  if (j.done >= 4) {
+    body += orn;
+    if (j.A) body += `<div class="jr-if">Nếu ta giữ hợp đồng</div><p>${J.A}</p>`;
+    if (j.B) body += `<div class="jr-if">Nếu ta xé hợp đồng</div><p>${J.B}</p>`;
+    if (!(j.A && j.B)) body += `<div class="jr-rest jr-other">(Lựa chọn còn lại chưa được viết)</div>`;
+  }
+  if (j.done >= 5) body += `${orn}<p>${J.gate}</p>${orn}<p>${J.last}</p><div class="jr-sign">— kẻ được thuê</div>`;
+  else body += `<div class="jr-rest">${j.done ? "Những trang sau chưa được viết..." : "Nhật ký còn trống. Trả nhiệm vụ cho Elra bên lửa trại để viết trang đầu."}<i></i><i></i><i></i></div>`;
+  document.getElementById("coll-tab-journal").innerHTML = `
+    <div class="jr-acts"><button class="jr-act on">${J.title}</button><button class="jr-act locked" disabled>Hồi II · Sắp có</button></div>
+    <div class="jr-page" tabindex="-1"><div class="jr-h">Nhật Ký Lính Đánh Thuê</div><div class="jr-sub">${J.title}</div><div class="jr-txt">${body}</div>${JR_QUILL}</div>`;
+}
 function renderCollection() {
   for (const b of document.querySelectorAll("#coll-tabs button")) b.classList.toggle("on", b.dataset.tab === collTab);
-  for (const t of ["unique", "cutscene", "title"]) document.getElementById("coll-tab-" + t).style.display = t === collTab ? "" : "none";
+  for (const t of ["unique", "cutscene", "title", "journal"]) document.getElementById("coll-tab-" + t).style.display = t === collTab ? "" : "none";
+  renderJournal();
   renderTitles("coll-titles");
   renderCutsceneList();
   const st = game.collectionStatus();
@@ -1526,6 +1550,11 @@ function ensureFocus(box) {
   return list;
 }
 function moveFocus(box, dir) {
+  if (box === collModal && collTab === "journal" && (dir === "up" || dir === "down")) {
+    const pg = document.querySelector("#coll-tab-journal .jr-page");
+    if (pg) pg.scrollBy({ top: dir === "down" ? 70 : -70, behavior: "smooth" });
+    return;
+  }
   const list = ensureFocus(box);
   if (!focusEl) return;
   if(box===settingsModal&&(dir==="up"||dir==="down")){const dev=document.getElementById("btn-dev-open");if(list.includes(dev)){const links={"vol-master:up":"btn-dev-open","btn-dev-open:down":"vol-master","btn-dev-open:up":"btn-close-settings","btn-close-settings:down":"btn-dev-open"};const next=document.getElementById(links[focusEl.id+":"+dir]||"");if(next&&list.includes(next)){setFocus(next);sfx.click();return;}}}

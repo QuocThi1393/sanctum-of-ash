@@ -357,6 +357,7 @@ export class Game {
     this.player.story = { ...newStory(), ...this.player.story, pages: [...(this.player.story.pages || newStory().pages)],
       shards: [...(this.player.story.shards || newStory().shards)] };
     if (oldPhase === undefined) this.migrateQuests();
+    this.journalSync(true);
     // Quest Uniques (.NV) from before: down to Lv 3 power, in the bag, worn and in the Collection
     const pl = this.player;
     for (const it of [...pl.inventory, ...Object.values(pl.equipped || {}), ...Object.values(this.meta.collection)]) refreshStoryUnique(it);
@@ -2247,6 +2248,33 @@ export class Game {
     this.saveGame();
     this.pushHud(true);
   }
+  // Nhật ký: parts of Hồi I written on this device (any hero) = phases handed in (0–5), plus the endings seen
+  journalSync(quiet) {
+    const st = this.player?.story;
+    if (!st) return;
+    const j = this.meta.journal || (this.meta.journal = { done: 0, A: false, B: false });
+    let ch = false;
+    const done = Math.max(0, Math.min(5, (st.phase || 0) - 1));
+    if (done > j.done) { j.done = done; ch = true; }
+    if (st.ending && !j[st.ending]) { j[st.ending] = true; ch = true; }
+    if (!ch) return;
+    this.saveMeta();
+    if (!quiet) this.ui.toast?.("Nhật ký có thêm trang mới (Cài đặt → Bộ sưu tập → Nhật ký)", "#e9d29a");
+  }
+  // What the Nhật ký shows: the furthest any hero on this device has got, saved or not
+  journalState() {
+    const j = { done: 0, A: false, B: false, ...(this.meta.journal || {}) };
+    const add = (st) => {
+      if (!st) return;
+      j.done = Math.max(j.done, Math.min(5, (st.phase || 0) - 1));
+      if (st.ending) j[st.ending] = true;
+    };
+    if (this.player) add(this.player.story);
+    for (const cid of Object.keys(CLASSES)) {
+      try { const sv = JSON.parse(localStorage.getItem(SAVE_PREFIX + cid)); if (sv) add(sv.player?.story); } catch { /* skip */ }
+    }
+    return j;
+  }
   // Saves from before the quests: chapters heard and bosses beaten carry over, nothing is paid twice
   migrateQuests() {
     const st = this.player.story;
@@ -2316,6 +2344,7 @@ export class Game {
     this.ui.toast?.("+5.000 vàng · mở danh hiệu Người Mở Cổng (+4% tốc chạy) · cổng Đường tới Địa Ngục đã mở bên lửa trại", "#ffd94a");
     this.placeHellRoad();
     this.checkNightmare();
+    this.journalSync();
     this.saveGame();
     this.pushHud(true);
   }
@@ -2343,6 +2372,7 @@ export class Game {
     st.heard = n;
     st.shards[n - 1] = false; // Mảnh Ấn handed in, next phase taken
     st.phase = Math.max(st.phase, n + 1);
+    this.journalSync();
     p.gold += ch.gold;
     sfx.coin();
     this.fx.addText(p.x, p.y - 24, `+${vnNum(ch.gold)} vàng`, "#ffd94a", true);
@@ -2385,6 +2415,7 @@ export class Game {
     st.shards[3] = false; // the last Mảnh Ấn handed in: phase 5 (Ma Khẩu) is on
     st.phase = 5;
     st.beastDone = false;
+    this.journalSync(true); // the ending cutscene is still playing; the toast would hide under it
     this.meta.cutscenes = { ...(this.meta.cutscenes || {}), ["end" + choice]: true };
     this.saveMeta();
     if (choice === "A") {

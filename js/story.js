@@ -89,7 +89,7 @@ export const SMITH_IGNIS = {
 // After the ending: what the one who stayed at the fire says about Hang Ma Khẩu and Địa Ngục
 export const EPILOGUE = {
   gate: "Lửa đã cháy lại, nhưng những người chết đêm đó vẫn chưa được về. Con chó ba đầu canh cổng giữ họ.",
-  hell: "Cổng đã mở. Xuống đó, đưa họ về. Lần này ta không trả tiền... ta chỉ xin.",
+  hell: "Cổng đã mở. Đây là đồng vàng cuối của Thánh Đường. Xuống đó, đưa họ về.",
   idleA: "Đi đi. Ta không còn gì để kể.",
   idleB: "Mẹ giữ lửa ba mùa. Giờ đến lượt em.",
 };
@@ -98,3 +98,21 @@ export function newStory() {
   return { intro: false, heard: 0, pages: [false, false, false, false], badge: false, garrickGone: false, smithTold: false,
     ending: null, gate: false, gateHeard: false, souls: false, phase: 0, shards: [false, false, false, false], beastDone: false };
 }
+
+// Bộ sưu tập → Nhật ký: the mercenary's own account, one long page per Act (Hồi). A part is written once its phase is
+// handed in (parts 1–4, then the ending seen: A kept / B torn, then Ma Khẩu and the questions that lead to Hồi II).
+export const JOURNAL = {
+  act1: {
+    title: "Hồi I · Lời Kể Bên Tàn Lửa",
+    parts: [
+      "Ta là lính đánh thuê. Lần này người thuê ta là Elra, một nữ tu mù, trả bằng số vàng cuối cùng của bà: hạ Mephisto, mang về bốn mảnh Ấn Thánh, đừng hỏi gì thêm. Lão Garrick chỉ khuyên một câu: cầm tiền trước, đừng nghe hết chuyện. Vaelgor là kẻ đầu tiên phản bội lửa thánh. Mùa dịch năm ấy, hắn khóa hầm mộ khi quân của hắn còn sống bên trong. Trước khi chết hắn bảo ta đi hỏi Elra xem ai cầm chìa khóa cuối. Elra giữ mảnh ấn đầu tiên, còn Garrick bỏ đi, nói phải tự đi hỏi người chết.",
+      "Malakor đóng băng suối thánh để giữ mạng cho riêng mình. Mùa đông đó trẻ con trong thành chết vì sốt, chỉ riêng Mira, đứa con gái câm của Elra, sống sót. Malakor chết với câu hỏi: ai đã trả giá thay đứa bé? Elra gạt đi, bảo Mira chỉ là đứa may mắn. Nhật ký Garrick để lại thì ghi: bà ta trả gấp đôi giá, và con bé không có bóng dưới ánh lửa.",
+      "Ignis là người rèn ra Ấn Thánh: bốn ổ khóa, bốn người giữ. Ba người là Vaelgor, Malakor, Ignis; người thứ tư giữ chìa khóa cuối. Ông chết trong lời xin lỗi gửi người học trò, chính là gã thợ rèn ở lửa trại. Elra mệt mỏi, hẹn chương sau sẽ kể nốt.",
+      "Ta tìm thấy xác Garrick cùng trang nhật ký cuối: hợp đồng không trả tiền cho cái đầu Mephisto, mà trả cho mạng con bé. Mephisto cười: Elra đã bán Thánh Đường để đổi lấy hơi thở cho đứa con, và hắn không chết, hắn chỉ về nhà, trong con bé. Elra thú nhận bà là người giữ khóa thứ tư. Năm đó Mira sắp chết, bà mở cửa cho hắn và Thánh Đường cháy rụi. Bốn mảnh ấn đốt được hắn, nhưng phải đốt luôn thân xác đang chứa hắn. “Đưa ta bốn mảnh ấn, cầm tiền và đi. Đó là hợp đồng.”",
+    ],
+    A: "Ta giao ấn. Mira tự bước vào lửa; tiếng đầu tiên cũng là tiếng cuối cùng của cô là “Mẹ”. Elra đưa ta tất cả những gì bà còn lại rồi đuổi ta đi. Ta cầm tiền. Đó là hợp đồng.",
+    B: "Ta không giao ấn. Elra nói “Tội của ta, ta tự trả” rồi tự mình bước vào lửa. Lần đầu tiên Mira cất tiếng: “Mẹ nói... cảm ơn người.” Ta mang theo Đèn Lồng của Elra; từ nay Mira giữ lửa thay mẹ.",
+    gate: "Lửa thánh đã cháy lại, nhưng những người chết đêm đó vẫn chưa được về: con chó ba đầu canh cổng đang giữ họ. Ta hạ nó, cánh cổng mở ra, và bên lửa trại hiện lên Đường tới Địa Ngục.",
+    last: "Đêm ấy ta ngồi bên lửa, đếm lại những điều mình không biết. Ta là hiệp sĩ đánh thuê của Giáo hội Iluminas, kẻ cầm kiếm cho Ánh Sáng Cứu Rỗi. Vậy mà ta không nhớ mình đã thề trước mặt ai, và trước ngày nhận ấn hiệu của Giáo hội, ta là ai? Thánh Đường này từng là một ngọn đèn của Iluminas; đêm nó cháy, Ánh Sáng ở đâu, và vì sao Giáo hội không gửi lấy một người? Ai đã đưa ta tới đúng nơi Elra cần một mạng người: tình cờ, hay đã có kẻ trả tiền từ trước? Những linh hồn sau cánh cổng kia, liệu có ai còn nhớ tên thật của ta? Muốn biết, ta phải xuống đó.",
+  },
+};
