@@ -5,7 +5,7 @@ import {readyIgnis} from "./ignisTV.js";
 import { readyMalakor } from "./malakorTV.js";
 import { vaelgorTVReady } from "./vaelgorTV.js";
 import { CLASSES } from "./classes.js";
-import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeCost, HAMMER } from "./game.js";
+import { Game, MAX_LEVEL, TEMPER_MAX, TEMPER_PER, forgeCost, HAMMER, SPARKLE } from "./game.js";
 import { FLOOR_THEMES } from "./dungeon.js";
 import { HERO_SPRITES, MONSTER_SPRITES, drawCompiledSprite, drawHeldWeapon, HERO_RIG } from "./sprites.js";
 import { formatItemStats, itemLabel, itemTag, itemExtras, UNIQUES, SLOT_LABEL, formatUpgrade, salvageDust, upgradeCost, upgradeRate, upgradeBonus, upgradeStat, UP_MAX } from "./loot.js";
@@ -117,7 +117,7 @@ const game = new Game(canvas, minimap, {
   setPrompt(text) {
     const el = document.getElementById("prompt-banner");
     if (text) {
-      el.textContent = padMode ? text.replace("[F]", `[${padL().A}]`) : text;
+      el.textContent = padMode ? text.replace("[F]", `[${padL().A}]`) : IS_TOUCH ? text.replace("[F] ", "") : text; // phone: the button says it
       el.style.display = "block";
     } else {
       el.style.display = "none";
@@ -259,10 +259,12 @@ const game = new Game(canvas, minimap, {
 function renderCharModal() {
   const p = game.player;
   const st = game.getDerivedStats();
+  if (IS_TOUCH) return renderCharPhone(p, st);
   document.getElementById("char-modal-title").textContent = `${p.cls.name} — Cấp ${p.level}`;
   document.getElementById("stat-points").textContent = p.statPoints;
   document.getElementById("inv-gold").textContent = p.gold;
   document.getElementById("inv-dust").textContent = p.dust || 0;
+  document.getElementById("inv-spark").textContent = p.sparkle || 0;
   document.getElementById("inv-count").textContent = p.inventory.length;
 
   const statList = document.getElementById("stat-list");
@@ -363,6 +365,67 @@ function renderCharModal() {
   }
 }
 
+// ---------- Phone bag: stats + worn | 6×3 bag grid | the item touched, compared with what is worn ----------
+let cpSel = null; // item uid in the bag, or "w:weapon" … for a worn piece
+const CMP_LABEL = { atk: "Công", def: "Giáp", hp: "HP", mp: "MP", crit: "Chí mạng%", str: "STR", dex: "DEX", int: "INT", vit: "VIT", spd: "Tốc chạy" };
+const cpTile = (it, sel, attr) => it
+  ? `<button class="cp-t${sel ? " sel" : ""}" ${attr} style="border-color:${it.color};">${it.icon ? `<img src="assets/icons/${it.icon}.png" alt="">` : ""}${it.upLv ? `<i>+${it.upLv}</i>` : ""}</button>`
+  : `<div class="cp-t empty"></div>`;
+function renderCharPhone(p, st) {
+  document.getElementById("char-modal-title").textContent = `${p.cls.name} — Cấp ${p.level}`;
+  document.getElementById("cp-money").innerHTML = `Vàng <b>${p.gold}</b>G · <span style="color:#c8b6ff;">Bột <b>${p.dust || 0}</b></span> · <span class="spark-txt">Bụi lấp lánh <b>${p.sparkle || 0}</b></span>`;
+  const slots = [["weapon", "Vũ khí"], ["armor", "Giáp"], ["relic", "Cổ vật 1"], ["relic2", "Cổ vật 2"]];
+  const worn = cpSel && String(cpSel).startsWith("w:") ? p.equipped[cpSel.slice(2)] : null;
+  let sel = worn || p.inventory.find((i) => i.uid === cpSel);
+  if (!sel && p.inventory.length) { sel = p.inventory[0]; cpSel = sel.uid; }
+  const alloc = [["str", "STR", st.str], ["dex", "DEX", st.dex], ["int", "INT", st.int], ["vit", "VIT", st.vit]]
+    .map(([k, n, v]) => `<div><span>${n}</span><b>${v}</b>${p.statPoints > 0 ? `<button class="cp-plus" data-add="${k}">+</button>` : ""}</div>`).join("");
+  const der = [["Máu", `${Math.ceil(p.hp)}/${st.maxHp}`], ["Mana", `${Math.floor(p.mp)}/${st.maxMp}`], ["Công", st.atk], ["Giáp", st.def], ["Chí mạng", `${st.crit}%`], ["Tốc chạy", st.spd]]
+    .map(([n, v]) => `<div><span>${n}</span><b>${v}</b></div>`).join("");
+  const wornT = slots.map(([k, n]) => `<div>${cpTile(p.equipped[k], cpSel === "w:" + k, `data-sel="w:${k}"`)}<small>${n}</small></div>`).join("");
+  let grid = "";
+  for (let i = 0; i < 18; i++) { const it = p.inventory[i]; grid += cpTile(it, it && it.uid === cpSel, it ? `data-sel="${it.uid}"` : ""); }
+  let det = `<div class="cp-none">Túi đồ trống. Đánh quái hoặc mở rương để kiếm trang bị!</div>`;
+  if (sel) {
+    const inBag = !worn;
+    const vs = sel.slot === "relic" ? p.equipped.relic || p.equipped.relic2 : p.equipped[sel.slot];
+    let cmp = "";
+    if (inBag) {
+      const keys = [...new Set([...Object.keys(sel.stats), ...Object.keys(vs ? vs.stats : {})])];
+      const diffs = keys.map((k) => [k, (sel.stats[k] || 0) - ((vs && vs.stats[k]) || 0)]).filter(([, d]) => d);
+      cmp = `<div class="cp-cmp">${vs ? "So với đồ đang mặc: " : "Ô này đang trống: "}${diffs.map(([k, d]) => `<b class="${d > 0 ? "up" : "dn"}">${d > 0 ? "+" : ""}${d} ${CMP_LABEL[k] || k}</b>`).join(" · ") || "ngang nhau"}</div>`;
+    }
+    const btns = !inBag ? `<div class="cp-worn">Đang mặc</div>`
+      : `${sel.slot === "relic"
+          ? `<button class="btn-gold" data-eq="${sel.uid}" data-target="relic">Thay ô 1</button><button class="btn-gold" data-eq="${sel.uid}" data-target="relic2">Thay ô 2</button>`
+          : `<button class="btn-gold" data-eq="${sel.uid}">Mặc</button>`}
+         ${sel.rarity === "unique" && !sel.storyUnique
+          ? `<button class="btn-small" data-collect="${sel.uid}">Vào bộ sưu tập</button>`
+          : `<button class="btn-small" data-salvage="${sel.uid}">Phân giải +${salvageDust(sel)} bột</button>`}`;
+    det = `<div class="cp-dh">${cpTile(sel, false, "")}<div class="cp-di">${itemInfo(sel)}</div></div>${cmp}<div class="cp-btns">${btns}</div>`;
+  }
+  const root = document.getElementById("char-phone");
+  root.innerHTML = `
+    <div class="cp-a"><div class="cp-pts">Điểm tiềm năng: <b>${p.statPoints}</b></div><div class="cp-alloc">${alloc}</div><div class="cp-der">${der}</div>
+      <div class="cp-lab">Đang trang bị</div><div class="cp-worn-row">${wornT}</div></div>
+    <div class="cp-b"><div class="cp-top">Túi đồ ${p.inventory.length}/18${p.quest === "have" ? ` · <span style="color:#ffd23f;">+ Búa vàng (nhiệm vụ)</span>` : ""}<span style="flex:1"></span><button class="btn-small" data-white>Phân giải đồ trắng</button></div>
+      <div class="cp-grid">${grid}</div></div>
+    <div class="cp-det">${det}</div>`;
+  root.querySelectorAll("[data-sel]").forEach((b) => b.addEventListener("click", () => {
+    cpSel = b.dataset.sel.startsWith("w:") ? b.dataset.sel : Number(b.dataset.sel);
+    renderCharPhone(game.player, game.getDerivedStats());
+  }));
+  root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => game.allocateStat(b.dataset.add)));
+  root.querySelector("[data-white]").addEventListener("click", () => document.getElementById("inv-salvage-white").click());
+  root.querySelectorAll("[data-eq]").forEach((b) => b.addEventListener("click", () => game.equipItem(Number(b.dataset.eq), b.dataset.target)));
+  root.querySelectorAll("[data-collect]").forEach((b) => b.addEventListener("click", () => game.collectionPut(Number(b.dataset.collect))));
+  root.querySelectorAll("[data-salvage]").forEach((b) => b.addEventListener("click", async () => {
+    const it = p.inventory.find((i) => i.uid === Number(b.dataset.salvage));
+    if (it && (it.rarity === "legendary" || it.rarity === "unique" || it.upLv) && !(await askConfirm(`Phân giải ${itemLabel(it)}?`))) return;
+    game.salvageItem(Number(b.dataset.salvage));
+  }));
+}
+
 function upLine(it) {
   const t = formatUpgrade(it);
   return t ? `<div class="item-up">${t}</div>` : "";
@@ -381,11 +444,33 @@ function iconHtml(it, cls = "item-icon") {
 
 // ---------- Blacksmith: pick an item (worn or in the bag), then upgrade it ----------
 const UP_LABEL = { atk: "Công", hp: "HP", str: "STR", dex: "DEX", int: "INT", vit: "VIT" };
-let smithSel = null;
+let smithSel = null, smithTab = "up";
+for (const b of document.querySelectorAll("#smith-tabs button")) {
+  b.addEventListener("click", () => {
+    smithTab = b.dataset.tab;
+    renderSmith();
+  });
+}
+// Forge tab: the piece just forged in the middle, then the forge button and the Bụi lấp lánh trade
+function renderForge(p) {
+  const lf = game.lastForged, it = lf?.item;
+  document.getElementById("forge-stage").innerHTML = it
+    ? `<div class="forge-new">Vừa rèn được</div>${iconHtml(it, "forge-icon")}<div class="forge-info">${itemInfo(it)}</div>
+       <div class="forge-sp">${lf.sp ? `+${lf.sp} Bụi lấp lánh` : it.rarity === "unique" ? "Đổi từ Bụi lấp lánh" : "Đồ trắng: không có Bụi lấp lánh"}</div>`
+    : `<div class="forge-empty">Chưa rèn món nào.<br>Bấm "Rèn" để rèn một món ngẫu nhiên.</div>`;
+  const sp = p.sparkle || 0;
+  document.getElementById("forge-bar-fill").style.width = `${Math.min(100, (sp / SPARKLE.trade) * 100)}%`;
+  document.getElementById("forge-bar-text").textContent = `${Math.min(sp, SPARKLE.trade)} / ${SPARKLE.trade} Bụi lấp lánh`;
+}
 
 function renderSmith() {
   const p = game.player;
   if (!p) return;
+  for (const b of document.querySelectorAll("#smith-tabs button")) b.classList.toggle("on", b.dataset.tab === smithTab);
+  document.getElementById("smith-tab-up").style.display = smithTab === "up" ? "" : "none";
+  document.getElementById("smith-tab-forge").style.display = smithTab === "forge" ? "" : "none";
+  document.getElementById("smith-spark").textContent = p.sparkle || 0;
+  renderForge(p);
   document.getElementById("smith-dust").textContent = p.dust || 0;
   document.getElementById("smith-gold").textContent = p.gold;
   setText("smith-forge", `Rèn Trang Bị Ngẫu Nhiên — ${forgeCost(p)} Vàng`);
@@ -492,6 +577,7 @@ function npcSay(id, face, text, buttons, reward = "") {
 }
 function openShop(id) {
   if (id === "smith") {
+    smithTab = "up";
     smithModal.style.display = "block";
     renderSmith();
   } else {
@@ -618,13 +704,12 @@ function talkTo(id) {
   }
   if (id === "smith") {
     if (q === "none") return npcSay("smith", "neutral", NPC_LINES.smithOffer, [["Để sau", shop], ["Nhận nhiệm vụ", () => { game.acceptQuest(); shop(); }]]);
-    if (q === "active") return npcSay("smith", "neutral", NPC_LINES.smithWaiting, [["Đóng"], ["Rèn đồ", shop]]);
+    if (q === "active") return shop(); // nothing new to say: straight to Nâng cấp / Rèn
     if (q === "have") {
       return npcSay("smith", "happy", NPC_LINES.smithReturn, [["Để sau", shop], ["Trả búa", () => { game.returnHammer(); shop(); }]],
         `Trả búa: +${vnNum(HAMMER.returnGold)} vàng · mở The Reward for Honesty (+5% HP/MP và giảm giá rèn khi trang bị)`);
     }
-    if (q === "sold") return npcSay("smith", "angry", anyOf(NPC_LINES.smithAngry), [["Đóng"], ["Rèn đồ", shop]]);
-    return npcSay("smith", "neutral", anyOf(NPC_LINES.smithHello), [["Đóng"], ["Rèn đồ", shop]]);
+    return shop();
   }
   if (q === "have") {
     return npcSay("merchant", "neutral", NPC_LINES.merchantOffer, [
@@ -676,10 +761,17 @@ function renderCollection() {
     row.innerHTML = `<img class="item-icon" src="assets/icons/${u.icon}.png" alt="" style="border-color:${item ? "#ff3b3b" : "#3c3048"};">
       <div class="item-info">${item ? itemInfo(item)
         : `<div class="item-name">${u.name}</div><div class="item-tag">${SLOT_LABEL[u.slot]} · ${where}</div><div class="item-uq">${u.text}</div>`}</div>
-      ${item && game.player ? `<div class="item-btns"><button class="btn-small" data-take="${u.id}">Lấy ra</button></div>` : ""}`;
+      ${game.player ? `<div class="item-btns">${item ? `<button class="btn-small" data-take="${u.id}">Lấy ra</button>` : ""}<button class="btn-small coll-trade" data-trade="${u.id}">Đổi · ${SPARKLE.trade} Bụi</button></div>` : ""}`;
     list.appendChild(row);
   }
-  document.getElementById("coll-count").textContent = `Đã có ${n}/16`;
+  document.getElementById("coll-count").innerHTML = `Đã có ${n}/16${game.player ? ` · <span class="spark-txt">Bụi lấp lánh: ${game.player.sparkle || 0}/${SPARKLE.trade}</span>` : ""}`;
+  list.querySelectorAll("[data-trade]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const id = b.dataset.trade;
+      if ((game.meta.collection[id] || st[id]) && !(await askConfirm("Trang bị này đã có, bạn có chắc đổi thêm?"))) return;
+      if (game.tradeSparkle(id)) renderCollection();
+    })
+  );
   list.querySelectorAll("[data-take]").forEach((b) =>
     b.addEventListener("click", () => {
       game.collectionTake(b.dataset.take);
@@ -1563,6 +1655,7 @@ function syncTouch(player) {
 }
 if (IS_TOUCH) {
   game.moveBoost = 1.1; // hidden +10% walk speed on a phone (not shown in the stats)
+  document.querySelector("#hud .floor-badge").after(document.getElementById("quest-track")); // quests sit beside the floor name
   document.documentElement.style.colorScheme = "dark"; // any gap the browser leaves around the page is dark, not white
   const zone = document.getElementById("tc-zone"), joy = document.getElementById("tc-joy"), knob = document.getElementById("tc-knob");
   const JR = 46; // how far the knob travels, px
@@ -1616,7 +1709,7 @@ if (IS_TOUCH) {
     b.addEventListener("touchstart", (ev) => {
       ev.preventDefault();
       b.classList.add("down");
-      if (game.state !== "playing") return;
+      if (game.state !== "playing" || game.paused) return;
       if (k === "basic") game.pad.attack = true;
       game.useSkill(k);
     }, { passive: false });
@@ -1630,16 +1723,31 @@ if (IS_TOUCH) {
   }
   document.getElementById("tc-f").addEventListener("touchstart", (ev) => {
     ev.preventDefault();
-    if (game.state === "playing") game.interact();
+    if (game.state === "playing" && !game.paused) game.interact();
   }, { passive: false });
   for (const [k, sel] of [["hp", ".orb-hp"], ["mp", ".orb-mp"]]) {
     document.querySelector(sel).addEventListener("touchstart", (ev) => {
       ev.preventDefault();
-      if (game.state === "playing") game.usePotion(k);
+      if (game.state === "playing" && !game.paused) game.usePotion(k);
     }, { passive: false });
   }
+  // Settings open or the "Về trại" question up: the game stands still
+  let campAsking = false;
+  const syncPause = () => { game.paused = campAsking || settingsModal.style.display === "block"; };
+  new MutationObserver(syncPause).observe(settingsModal, { attributes: true, attributeFilter: ["style"] });
+  async function askCamp() {
+    if (game.state !== "playing" || game.paused || !game.floor || game.floor.floorNum === 0) return game.returnToCamp();
+    game.pad.attack = false;
+    game.pad.move = { x: 0, y: 0 };
+    campAsking = true;
+    syncPause();
+    const yes = await askConfirm("Có muốn dịch chuyển tức thời về lửa trại?");
+    campAsking = false;
+    syncPause();
+    if (yes) game.returnToCamp();
+  }
   for (const b of document.querySelectorAll("#tc-top [data-click]")) {
-    b.addEventListener("click", () => document.getElementById(b.dataset.click).click());
+    b.addEventListener("click", () => (b.dataset.click === "btn-camp" ? askCamp() : document.getElementById(b.dataset.click).click()));
   }
   document.getElementById("set-auto-hp").addEventListener("click", () => document.getElementById("btn-hp-auto").click());
   document.getElementById("set-auto-mp").addEventListener("click", () => document.getElementById("btn-mp-auto").click());

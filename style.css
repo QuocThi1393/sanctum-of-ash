@@ -831,7 +831,7 @@ body.big-ui #dlg-portrait { height: min(192px, 36vh); }
   display: none;
 }
 #settings-modal { width: min(520px, 94vw); }
-#confirm-modal { width: min(400px, 90vw); text-align: center; }
+#confirm-modal { width: min(400px, 90vw); text-align: center; z-index: 70; } /* above the Collection and other panels */
 .confirm-text { font-size: 15px; color: #eee4d0; margin: 4px 0 12px; line-height: 1.45; }
 .set-row {
   display: grid;
@@ -1086,7 +1086,7 @@ body.touch #game-canvas, body.touch #touch-ui, body.touch #touch-ui * { touch-ac
 .tc-sk[data-sk="e"] { right: 128px; bottom: 97px; }
 .tc-sk[data-sk="r"] { right: 80px; bottom: 137px; }
 .tc-sk[data-sk="dash"] { right: 16px; bottom: 143px; }
-.tc-f { width: 42px; height: 42px; right: 222px; bottom: 25px; border-color: #9fd0ff; color: #cfe8ff; }
+.tc-f { width: 42px; height: 42px; right: 222px; bottom: 25px; border-color: #9fd0ff; color: #cfe8ff; font-size: 7px; line-height: 1.15; text-align: center; }
 .tc-f.hot { background: rgba(40, 70, 110, 0.92); box-shadow: 0 0 12px #9fd0ff; }
 #tc-top { position: absolute; right: 8px; top: 84px; display: flex; gap: 5px; pointer-events: auto; }
 .tc-ico { position: relative; width: 36px; height: 36px; padding: 0; border: 1px solid #c9a25a; background: rgba(26, 18, 32, 0.88); border-radius: 6px;
@@ -1101,9 +1101,9 @@ body.touch .floor-title { font-size: 12px; }
 body.touch .floor-sub { font-size: 10px; }
 body.touch .boss-bar-wrap { max-width: 260px; padding: 3px 8px; }
 body.touch #minimap { width: 96px; height: 70px; }
-body.touch #toast-stack { top: 52px; left: 8px; }
-body.touch .toast { font-size: 10.5px; max-width: 240px; padding: 3px 8px; }
-body.touch #quest-track { font-size: 10.5px; }
+body.touch #toast-stack { top: 52px; left: 8px; gap: 3px; }
+body.touch .toast { font-size: 8px; max-width: 200px; padding: 2px 6px; }
+body.touch #quest-track { position: static; align-self: flex-start; margin-right: auto; max-width: 220px; white-space: pre-line; line-height: 1.5; font-size: 8px; padding: 3px 7px; }
 body.touch #prompt-banner { bottom: 72px; font-size: 12px; }
 body.touch .hud-bottom { left: 140px; right: 265px; bottom: 4px; gap: 8px; padding: 0; }
 body.touch .orb-wrap { position: relative; }
@@ -1142,3 +1142,83 @@ body.touch #cs-skip { right: calc(12px + env(safe-area-inset-right, 0px)); }
   .class-skills .skill-art-icon { width: 20px; height: 20px; }
   .class-card .btn-gold, .class-card .btn-small { padding: 6px; font-size: 11px; }
 }
+
+/* Phone: a panel's title bar (with Đóng) stays on top while the panel scrolls */
+body.touch .modal { padding-top: 0; }
+body.touch .modal-head { position: sticky; top: 0; z-index: 6; background: var(--panel-solid); padding-top: 8px; }
+
+/* Blacksmith: Rèn trang bị tab, Bụi lấp lánh */
+.spark-txt { color: #9fe8ff; }
+#smith-modal .npc-sub span.spark-txt { color: #9fe8ff; }
+#smith-tab-forge { text-align: center; }
+.forge-stage { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 150px; justify-content: center; margin: 0 auto 10px; max-width: 420px;
+  background: radial-gradient(circle at 50% 30%, #2a1d12, #120e18 70%); border: 1px solid #4a3a26; border-radius: 6px; padding: 12px; font-size: 12px; }
+.forge-new { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+.forge-icon { width: 64px; height: 64px; border: 2px solid; border-radius: 6px; background: #0d0a12; image-rendering: pixelated; box-shadow: 0 0 18px rgba(255, 200, 120, 0.25); }
+.forge-info { text-align: center; }
+.forge-sp { color: #9fe8ff; font-weight: bold; font-size: 13px; text-shadow: 0 0 8px rgba(120, 220, 255, 0.6); }
+.forge-empty { color: #8a8094; font-size: 13px; line-height: 1.6; }
+.forge-note { font-size: 11.5px; color: var(--muted); margin: 6px 0 10px; }
+.forge-trade { border-top: 1px solid #3c2f20; padding-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.forge-bar { position: relative; width: min(360px, 100%); height: 16px; background: #0d0a12; border: 1px solid #3c5a66; border-radius: 3px; overflow: hidden; }
+.forge-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2b6f8f, #7fe0ff); }
+.forge-bar span { position: absolute; inset: 0; font-size: 10.5px; line-height: 16px; color: #fff; text-shadow: 0 1px 2px #000; }
+#smith-trade:disabled { opacity: 0.45; filter: grayscale(0.6); }
+
+/* Collection: the Đổi button (350 Bụi lấp lánh) */
+.coll-trade { border-color: #3c6a7a; color: #9fe8ff; }
+
+/* Phone: Túi & chỉ số fills the screen — stats + worn | bag grid | the item touched */
+body.touch #char-modal .char-layout { display: none; }
+body.touch #char-modal { top: 6px; left: 8px; right: 8px; bottom: 6px; transform: none; width: auto; max-height: none; overflow: hidden; padding: 0 10px 8px; }
+body.touch #char-modal[style*="block"] { display: flex !important; flex-direction: column; }
+body.touch #char-modal .modal-head { gap: 8px; margin-bottom: 0; padding: 5px 0 4px; }
+body.touch #char-modal .modal-title { flex: 1; font-size: 15px; }
+.cp-money { font-size: 11px; color: #ffd452; white-space: nowrap; } .cp-money b { color: #fff5d8; }
+.cp { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px auto minmax(0, 1fr); gap: 10px; padding-top: 8px; --tile: 52px; }
+.cp-a, .cp-b { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.cp-pts, .cp-lab { font-size: 12px; color: #f4d27a; } .cp-pts b { color: #7dff8a; }
+.cp-alloc { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cp-alloc div { display: flex; align-items: center; gap: 4px; background: #1b1526; border: 1px solid #352b42; border-radius: 4px; padding: 3px 4px 3px 6px; font-size: 12px; min-height: 22px; }
+.cp-alloc span { color: #cfc6b6; flex: 1; } .cp-alloc b { color: #fff5d8; }
+.cp-plus { width: 24px; height: 22px; padding: 0; border: 1px solid #c9a25a; background: #3a2c10; color: #ffd452; border-radius: 3px; font: bold 14px/20px sans-serif; }
+.cp-der { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; font-size: 11.5px; }
+.cp-der div { display: flex; justify-content: space-between; border-bottom: 1px solid #241c2e; padding: 1px 0; } .cp-der span { color: #9a9080; } .cp-der b { color: #fff5d8; }
+.cp-worn-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.cp-worn-row .cp-t { width: 100%; height: auto; aspect-ratio: 1; } .cp-worn-row small { display: block; text-align: center; font-size: 9.5px; color: #9a9080; margin-top: 1px; }
+.cp-top { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #f4d27a; }
+.cp-grid { display: grid; grid-template-columns: repeat(6, var(--tile)); grid-auto-rows: var(--tile); gap: 5px; }
+.cp-t { position: relative; width: var(--tile); height: var(--tile); padding: 0; border: 2px solid #3c3048; border-radius: 5px; background: #0e0b14; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.cp-t img { width: 82%; height: 82%; image-rendering: pixelated; }
+.cp-t.empty { border-style: dashed; border-color: #2a2234; background: #0b0910; }
+.cp-t.sel { box-shadow: 0 0 0 2px #ffd452, 0 0 12px rgba(255, 212, 82, 0.6); }
+.cp-t i { position: absolute; right: 2px; bottom: 0; font: bold 9px sans-serif; font-style: normal; color: #7dff8a; text-shadow: 0 1px 2px #000; }
+.cp-det { min-width: 0; background: #120e18; border: 1px solid #352b42; border-radius: 5px; padding: 8px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; overflow-y: auto; }
+.cp-dh { display: flex; gap: 8px; align-items: flex-start; } .cp-dh .cp-t { flex: none; }
+.cp-di { min-width: 0; } .cp-di .item-name { font-size: 13.5px; }
+.cp-cmp { font-size: 11px; color: #9a9080; border-top: 1px solid #2c2338; padding-top: 4px; } .cp-cmp b.up { color: #7dff8a; } .cp-cmp b.dn { color: #ff7a7a; }
+.cp-btns { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.cp-btns button { flex: 1 1 40%; padding: 7px 6px; font-size: 12px; width: auto; }
+.cp-worn { color: #9fe8ff; font-size: 12px; text-align: center; width: 100%; }
+.cp-none { color: #706878; font-size: 12px; }
+@media (max-height: 380px) { .cp { --tile: 46px; grid-template-columns: 184px auto minmax(0, 1fr); } }
+
+/* Phone: the Collection fills the screen, Uniques two by two (4 in view), scroll for the rest */
+body.touch #collection-modal { top: 6px; left: 8px; right: 8px; bottom: 6px; transform: none; width: auto; max-height: none; overflow: hidden; padding: 0 10px 8px; }
+body.touch #collection-modal[style*="block"] { display: flex !important; flex-direction: column; }
+body.touch #collection-modal .modal-head { margin-bottom: 4px; padding: 6px 0 4px; }
+body.touch #collection-modal .coll-tabs { margin: 2px 0 4px; } body.touch #collection-modal .coll-tabs button { padding: 4px; font-size: 12px; }
+body.touch #collection-modal .npc-sub { margin-bottom: 4px; font-size: 11.5px; }
+body.touch #collection-modal > div[id^="coll-tab-"] { flex: 1; min-height: 0; overflow-y: auto; }
+body.touch #coll-tab-unique { display: flex; flex-direction: column; overflow: hidden !important; }
+body.touch #collection-modal .coll-list { flex: 1; min-height: 0; max-height: none; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr;
+  grid-auto-rows: calc((100vh - 124px) / 2); grid-auto-rows: calc((100dvh - 124px) / 2); gap: 6px; align-content: start; }
+body.touch #collection-modal .coll-row { display: grid; grid-template-columns: 56px 1fr; grid-template-rows: 1fr auto; gap: 4px 10px; padding: 8px 10px; margin: 0; font-size: 11px; align-items: start; box-sizing: border-box; height: 100%; }
+body.touch #collection-modal .coll-row .item-icon { width: 56px; height: 56px; grid-row: 1 / span 2; align-self: center; }
+body.touch #collection-modal .coll-row .item-info { min-width: 0; }
+body.touch #collection-modal .coll-row .item-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.touch #collection-modal .coll-row .item-tag, body.touch #collection-modal .coll-row .item-stats { font-size: 11px; }
+body.touch #collection-modal .coll-row .item-stats { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.touch #collection-modal .coll-row .item-uq { font-size: 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.touch #collection-modal .coll-row .item-btns { grid-column: 2; display: flex; gap: 6px; flex-direction: row; justify-content: flex-end; align-self: end; }
+body.touch #collection-modal .coll-row .item-btns button { padding: 6px 12px; font-size: 12px; }

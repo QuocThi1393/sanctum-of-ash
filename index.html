@@ -84,7 +84,7 @@
         <button class="tc-btn tc-sk" data-sk="r"></button>
         <button class="tc-btn tc-sk" data-sk="dash"></button>
         <button class="tc-btn tc-atk" data-sk="basic"></button>
-        <button class="tc-btn tc-f" id="tc-f">F</button>
+        <button class="tc-btn tc-f" id="tc-f">Trò chuyện<br>Nhặt đồ</button>
       </div>
 
       <div class="hud-bottom">
@@ -124,6 +124,7 @@
     <div class="modal" id="char-modal" data-pad-first="#inv-grid button">
       <div class="modal-head">
         <h2 class="modal-title" id="char-modal-title">Nhân Vật & Túi Đồ</h2>
+        <span class="cp-money touch-only" id="cp-money"></span>
         <span>
           <button class="btn-small" id="btn-char-settings">⚙ Cài Đặt</button>
           <button class="btn-small" id="btn-close-char" data-kb="Đóng [I / Esc]" data-pad="Đóng [{B}]">Đóng [I / Esc]</button>
@@ -142,11 +143,13 @@
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <span style="font-size:13px; color:#f4d27a;">Túi Đồ (<span id="inv-count">0</span>/18)</span>
             <button class="btn-small" id="inv-salvage-white">Phân giải đồ trắng</button>
-            <span style="font-size:12px; color:#ffd452;">Vàng: <b id="inv-gold">0</b>G · <span style="color:#c8b6ff;">Bột: <b id="inv-dust">0</b></span></span>
+            <span style="font-size:12px; color:#ffd452;">Vàng: <b id="inv-gold">0</b>G · <span style="color:#c8b6ff;">Bột: <b id="inv-dust">0</b></span> · <span class="spark-txt">Bụi lấp lánh: <b id="inv-spark">0</b></span></span>
           </div>
           <div class="inv-grid" id="inv-grid"></div>
         </div>
       </div>
+      <!-- PHONE: stats + worn | bag grid | the item touched -->
+      <div class="cp touch-only" id="char-phone"></div>
     </div>
 
     <!-- BLACKSMITH MODAL (camp NPC): upgrades +1 … +10 and random forging -->
@@ -157,13 +160,23 @@
       </div>
       <div class="npc-sub">
         <span>Bột trang bị: <b id="smith-dust">0</b></span>
+        <span class="spark-txt">Bụi lấp lánh: <b id="smith-spark">0</b></span>
         <span>Vàng: <b id="smith-gold">0</b>G</span>
       </div>
-      <div class="smith-layout">
+      <div class="seg coll-tabs" id="smith-tabs"><button data-tab="up" class="on">Nâng cấp trang bị</button><button data-tab="forge">Rèn trang bị</button></div>
+      <div class="smith-layout" id="smith-tab-up">
         <div class="smith-list" id="smith-list"></div>
         <div class="smith-detail" id="smith-detail"></div>
       </div>
-      <button class="btn-gold" id="smith-forge" style="margin-top:10px;">Rèn Trang Bị Ngẫu Nhiên — 300 Vàng</button>
+      <div id="smith-tab-forge" style="display:none;">
+        <div class="forge-stage" id="forge-stage"></div>
+        <button class="btn-gold" id="smith-forge">Rèn Trang Bị Ngẫu Nhiên — 300 Vàng</button>
+        <div class="forge-note">Rèn ra đồ <b style="color:#52a8ff;">Xanh +1</b> · <b style="color:#ffd94a;">Vàng +2</b> · <b style="color:#ff7b24;">Huyền Thoại +3</b> Bụi lấp lánh</div>
+        <div class="forge-trade">
+          <div class="forge-bar"><i id="forge-bar-fill"></i><span id="forge-bar-text">0 / 350 Bụi lấp lánh</span></div>
+          <div class="forge-note">Đủ 350 Bụi lấp lánh: vào <b>Cài đặt → Bộ sưu tập</b> để đổi món Unique bạn chọn.</div>
+        </div>
+      </div>
     </div>
 
     <!-- MERCHANT MODAL (camp NPC): potions and buying back gear -->

@@ -21,7 +21,7 @@ import { CLASSES } from "./classes.js";
 import { generateFloor, isWalkable, TILE, FLOOR_THEMES, LAIR_FLOOR } from "./dungeon.js";
 import { FxManager, FX_LIB } from "./fxManager.js";
 import { HERO_SPRITES, MONSTER_SPRITES, PROP_SPRITES, drawCompiledSprite, drawHeldWeapon, swingAngle, HERO_RIG, MONSTER_RIG, DROP_ICONS, loadDropIcons, NPC_SPRITES, NPC_RIG } from "./sprites.js";
-import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust, makeStoryUnique } from "./loot.js";
+import { generateItem, rollRarity, formatItemStats, RARITIES, ITEM_ICONS, itemLabel, itemTag, setNextItemId, takeItemId, UNIQUES, UP_MAX, upgradeCost, upgradeRate, upgradeStat, upgradeBonus, rollUpgradeStat, salvageDust, makeStoryUnique, makeUnique } from "./loot.js";
 import { sfx } from "./audio.js";
 import { VfxPlayer, loadVfx } from "./vfx.js";
 import { music } from "./music.js";
@@ -112,6 +112,8 @@ export const FORGE = [
   { upTo: 25, cost: 900, after: 820, lv: [0, 30, 44, 25, 1] },
   { upTo: 30, cost: 1200, after: 1110, lv: [0, 0, 40, 55, 5] },
 ];
+// Bụi lấp lánh from forging, by rarity; enough of it buys a random Unique at the smith
+export const SPARKLE = { magic: 1, rare: 2, legendary: 3, trade: 350 };
 export function forgeRow(level) {
   return FORGE.find((r) => level <= r.upTo) || FORGE[FORGE.length - 1];
 }
@@ -258,7 +260,7 @@ export class Game {
     const p = this.player;
     if (!p) return;
     const keep = ["level", "exp", "nextExp", "statPoints", "str", "dex", "int", "vit", "gold", "hpPotions", "mpPotions",
-      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "autoHp", "autoMp", "quest", "greed", "unlockedTitles", "activeTitle", "story"];
+      "equipped", "inventory", "skillLv", "skillPoints", "kills", "playTime", "dust", "sparkle", "autoHp", "autoMp", "quest", "greed", "unlockedTitles", "activeTitle", "story"];
     const data = { classId: p.classId, highestFloor: this.highestFloor, cleared: this.cleared,
       hellUnlocked: this.hellUnlocked, hellCleared: this.hellCleared, player: {} };
     for (const k of keep) data.player[k] = p[k];
@@ -616,7 +618,7 @@ export class Game {
     this.lastTime = now;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
-    if (this.state === "playing") {
+    if (this.state === "playing" && !this.paused) { // paused: phone Settings / Về trại question open
       const t0 = performance.now();
       if(this.devTest)this.devTest.hdMs=0;
       this.update(dt, now);
@@ -2172,6 +2174,22 @@ export class Game {
     return true;
   }
   // Where each Unique is: in the collection, worn or carried by a hero (this one or another save), or nowhere
+  // Collection: 350 Bụi lấp lánh buys the Unique the player picked; it goes to the bag
+  tradeSparkle(id) {
+    const p = this.player;
+    if (!p) return false;
+    if ((p.sparkle || 0) < SPARKLE.trade) { this.ui.toast?.(`Chưa đủ ${SPARKLE.trade} Bụi lấp lánh (đang có ${p.sparkle || 0}).`); return false; }
+    if (p.inventory.length >= 18) { this.ui.toast?.("Túi đồ đã đầy!"); return false; }
+    p.sparkle -= SPARKLE.trade;
+    const item = makeUnique(id);
+    p.inventory.push(item);
+    sfx.loot(true);
+    this.ui.toast?.(`Đổi ${SPARKLE.trade} Bụi lấp lánh: ${itemLabel(item)} vào túi`, item.color);
+    this.pushHud(true);
+    this.saveGame();
+    return true;
+  }
+
   collectionStatus() {
     const out = {};
     const look = (pl, cls) => {
@@ -2412,8 +2430,11 @@ export class Game {
       const item = lv >= 4 ? generateItem(1, "chest", true, { rarity: "unique" })
         : generateItem(1, "chest", false, { lv: lv + 1, rarity: rollRarity(Math.max(1, this.highestFloor), "chest") });
       p.inventory.push(item);
+      const sp = SPARKLE[item.rarity] || 0; // blue +1, yellow +2, legendary +3 Bụi lấp lánh
+      p.sparkle = (p.sparkle || 0) + sp;
+      this.lastForged = { item, sp };
       sfx.loot(item.rarity === "legendary" || item.rarity === "unique");
-      this.ui.toast?.(`Rèn được: ${itemLabel(item)} (${itemTag(item)})`, item.color);
+      this.ui.toast?.(`Rèn được: ${itemLabel(item)} (${itemTag(item)})${sp ? ` · +${sp} Bụi lấp lánh` : ""}`, item.color);
     }
     this.pushHud(true);
     this.saveGame();
